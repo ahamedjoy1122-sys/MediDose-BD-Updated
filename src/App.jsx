@@ -26,7 +26,17 @@ const emptyRule = {
   reference: '',
   review_status: 'needs_review',
 };
-
+const homeCardStyle = {
+  background: '#f8fbff',
+  border: '1px solid #dce8f2',
+  borderRadius: '16px',
+  padding: '22px',
+  minHeight: '180px',
+  display: 'flex',
+  flexDirection: 'column',
+  justifyContent: 'space-between',
+  gap: '12px'
+};
 const styles = {
   app: {
     fontFamily: 'Arial, sans-serif',
