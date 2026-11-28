@@ -1152,27 +1152,65 @@ function App() {
           </section>
         )}
        {activePage === 'home' && (
+  <section style={{ ...styles.panel, padding: '35px 25px' }}>
+    <div style={{ textAlign: 'center', marginBottom: '35px' }}>
+      <h1 style={{ fontSize: '32px', color: '#12345a' }}>
+        Welcome to MediDose BD
+      </h1>
+      <p>Your Complete Medicine & Dose Reference Platform</p>
+    </div>
 
-  <section style={styles.panel}>
-    <h2>Welcome to MediDose BD</h2>
-    <p>Select your section</p>
+    <h2>Explore Medical Resources</h2>
 
-    <button
-      style={styles.button}
-      onClick={() => setActivePage('all-drugs')}
-    >
-      All Drugs
-    </button>
+    <div style={{
+      display: 'grid',
+      gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+      gap: '18px'
+    }}>
+      <div style={homeCardStyle}>
+        <h3>💊 All Drugs</h3>
+        <p>Search medicines, brands and formulations.</p>
+        <button style={styles.button}
+          onClick={() => setActivePage('all-drugs')}>
+          Explore Drugs
+        </button>
+      </div>
 
-    <button
-      style={styles.button}
-      onClick={() => setActivePage('pedi-dose')}
-    >
-      Pedi Dose
-    </button>
+      <div style={homeCardStyle}>
+        <h3>👶 Pediatrics</h3>
+        <p>Pediatric medicines and dose references.</p>
+        <button style={styles.button}
+          onClick={() => setActivePage('pedi-dose')}>
+          Explore Pediatrics
+        </button>
+      </div>
+
+      <div style={homeCardStyle}>
+        <h3>🧑 Adult Drugs</h3>
+        <p>Adult medicine reference section.</p>
+        <span>Coming Soon</span>
+      </div>
+
+      <div style={homeCardStyle}>
+        <h3>🧮 Dose Calculator</h3>
+        <p>Medicine dose calculation tools.</p>
+        <span>Coming Soon</span>
+      </div>
+
+      <div style={homeCardStyle}>
+        <h3>💧 Fluid Management</h3>
+        <p>Pediatric and adult fluid management.</p>
+        <span>Coming Soon</span>
+      </div>
+
+      <div style={homeCardStyle}>
+        <h3>📋 Adult Dose</h3>
+        <p>Adult dosing guidelines and references.</p>
+        <span>Coming Soon</span>
+      </div>
+    </div>
   </section>
 )}
-
         <section style={styles.panel}>
           <h2>Medicine Search</h2>
 
