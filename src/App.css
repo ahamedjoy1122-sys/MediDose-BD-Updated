@@ -1,64 +1,314 @@
 
+/* ===================================
+   MEDIDOSE BD - PREMIUM UI
+=================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap');
+
 * {
-  box-sizing: border-box;
+  box-sizing: border-box !important;
+}
+
+:root {
+  font-family: 'DM Sans', sans-serif;
+  color: #172b4d;
+  background: #f4f7fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
 
 body {
-  margin: 0;
-  font-family: Arial, sans-serif;
-  background: #f0f5f9;
-  color: #183044;
+  margin: 0 !important;
+  min-width: 320px;
+  background: #f4f7fb !important;
+  color: #172b4d !important;
+  font-family: 'DM Sans', sans-serif !important;
 }
 
-.app {
+#root {
+  width: 100%;
   min-height: 100vh;
 }
 
+.app {
+  min-height: 100vh !important;
+  background: #f4f7fb !important;
+  color: #172b4d !important;
+  font-family: 'DM Sans', sans-serif !important;
+}
+
+/* HEADER */
+
+header,
 .header {
-  background: #087f8c;
-  color: white;
-  text-align: center;
-  padding: 35px 20px;
+  background: linear-gradient(120deg, #092b4c, #075b75, #087f8c) !important;
+  color: #ffffff !important;
+  text-align: center !important;
+  padding: 48px 20px !important;
+  border-bottom: 4px solid #18b6a4;
+  box-shadow: 0 8px 30px rgba(8, 47, 73, 0.16);
 }
 
-.header h1 {
-  margin: 0;
-  font-size: 32px;
+header h1 {
+  margin: 0 !important;
+  color: #ffffff !important;
+  font-family: 'Manrope', sans-serif !important;
+  font-size: clamp(30px, 5vw, 48px) !important;
+  font-weight: 800 !important;
+  letter-spacing: -1.5px;
 }
 
-.header p {
-  margin-bottom: 0;
+header p {
+  margin: 10px 0 0 !important;
+  color: #d9f5f5 !important;
+  font-size: 16px !important;
+  font-weight: 500;
+  letter-spacing: 0.5px;
 }
 
+/* MAIN LAYOUT */
+
+main,
 .main {
-  max-width: 650px;
-  margin: 35px auto;
-  padding: 25px;
-  background: white;
-  border-radius: 15px;
-  box-shadow: 0 4px 18px #00000012;
+  width: min(1100px, calc(100% - 32px)) !important;
+  max-width: 1100px !important;
+  margin: 35px auto !important;
+  padding: 10px !important;
 }
 
-.main input {
-  width: 100%;
-  padding: 15px;
-  border: 1px solid #b9cbd5;
-  border-radius: 8px;
-  font-size: 16px;
-  margin: 12px 0 20px;
+/* PREMIUM CARDS */
+
+main section,
+.panel {
+  background: #ffffff !important;
+  padding: 28px !important;
+  margin: 22px 0 !important;
+  border: 1px solid #e5edf4 !important;
+  border-radius: 20px !important;
+  box-shadow: 0 8px 30px rgba(22, 48, 75, 0.055) !important;
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
 }
+
+main section:hover {
+  box-shadow: 0 12px 36px rgba(22, 48, 75, 0.09) !important;
+}
+
+/* HEADINGS */
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: 'Manrope', sans-serif !important;
+  color: #123456 !important;
+  line-height: 1.35 !important;
+}
+
+h2 {
+  font-size: clamp(22px, 3vw, 29px) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.6px;
+  margin: 0 0 20px !important;
+}
+
+h3 {
+  font-size: 19px !important;
+  font-weight: 700 !important;
+  margin: 22px 0 12px !important;
+}
+
+h4 {
+  font-size: 17px !important;
+  font-weight: 700 !important;
+}
+
+p {
+  color: #52657b;
+  line-height: 1.7;
+}
+
+/* INPUTS AND SEARCH */
+
+input:not([type="checkbox"]),
+select,
+textarea {
+  width: 100% !important;
+  min-height: 48px;
+  padding: 13px 16px !important;
+  margin: 8px 0 15px !important;
+  border: 1px solid #d8e3ed !important;
+  border-radius: 11px !important;
+  background: #f9fbfd !important;
+  color: #183047 !important;
+  font-family: 'DM Sans', sans-serif !important;
+  font-size: 15px !important;
+  outline: none !important;
+  transition: border 0.2s ease, box-shadow 0.2s ease;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #078b91 !important;
+  background: #ffffff !important;
+  box-shadow: 0 0 0 4px rgba(8, 139, 145, 0.10) !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #8998a9 !important;
+}
+
+/* BUTTONS */
+
+button {
+  background: linear-gradient(135deg, #087f8c, #086b80) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 10px !important;
+  padding: 12px 20px !important;
+  margin: 6px 5px !important;
+  font-family: 'DM Sans', sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  box-shadow: 0 4px 12px rgba(8, 127, 140, 0.16);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 18px rgba(8, 127, 140, 0.24);
+}
+
+button:active {
+  transform: translateY(0);
+}
+
+/* MEDICINE CARDS */
+
+main section div[style] {
+  border-radius: 13px !important;
+}
+
+main section > div[style] {
+  background: #f5f9fc !important;
+  border: 1px solid #e4edf4;
+  padding: 18px !important;
+  margin: 13px 0 !important;
+  transition: border 0.2s ease, box-shadow 0.2s ease;
+}
+
+main section > div[style]:hover {
+  border-color: #9ed6d5 !important;
+  box-shadow: 0 5px 18px rgba(15, 80, 100, 0.07);
+}
+
+strong {
+  color: #123b5a;
+  font-weight: 800;
+}
+
+/* LABELS AND FORMS */
+
+label {
+  display: inline-block;
+  color: #344b62;
+  font-size: 14px;
+  font-weight: 700;
+  margin: 8px 0;
+}
+
+form {
+  width: 100%;
+}
+
+input[type="checkbox"] {
+  accent-color: #087f8c;
+  width: 17px;
+  height: 17px;
+}
+
+/* DIVIDERS */
+
+hr {
+  border: none;
+  border-top: 1px solid #e4ebf2;
+  margin: 28px 0;
+}
+
+/* NOTICE / MESSAGE */
 
 .notice {
-  background: #eef8f8;
-  border-left: 4px solid #087f8c;
-  padding: 15px;
+  background: #eaf8f7 !important;
+  border-left: 4px solid #087f8c !important;
+  padding: 16px !important;
   margin-top: 18px;
-  border-radius: 8px;
+  border-radius: 10px !important;
+  color: #245b61;
 }
 
+/* FOOTER */
+
 footer {
-  text-align: center;
-  padding: 20px;
-  color: #647786;
-  font-size: 13px;
+  background: #092b4c !important;
+  color: #d6e5ef !important;
+  text-align: center !important;
+  padding: 28px 18px !important;
+  margin-top: 55px;
+  font-size: 13px !important;
+}
+
+footer p {
+  color: #d6e5ef !important;
+}
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 768px) {
+  header,
+  .header {
+    padding: 35px 16px !important;
+  }
+
+  main,
+  .main {
+    width: calc(100% - 20px) !important;
+    padding: 5px !important;
+    margin: 20px auto !important;
+  }
+
+  main section,
+  .panel {
+    padding: 19px !important;
+    border-radius: 15px !important;
+    margin: 15px 0 !important;
+  }
+
+  button {
+    padding: 11px 15px !important;
+    font-size: 13px !important;
+  }
+
+  input:not([type="checkbox"]),
+  select,
+  textarea {
+    font-size: 14px !important;
+  }
+}
+
+@media (max-width: 420px) {
+  header h1 {
+    font-size: 28px !important;
+  }
+
+  main section,
+  .panel {
+    padding: 15px !important;
+  }
+
+  button {
+    margin: 5px 2px !important;
+  }
 }
