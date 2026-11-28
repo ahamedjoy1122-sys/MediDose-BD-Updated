@@ -1141,26 +1141,27 @@ function App() {
             )}
           </section>
         )}
-        {activePage === 'home' && (
-          <section style={styles.panel}>
-            <h2>Welcome to MediDose BD</h2>
-            <p>Select your section</p>
+       {activePage === 'home' && (
 
-            <button
-              style={styles.button}
-              onClick={() => setActivePage('all-drugs')}
-            >
-              All Drugs
-            </button>
+  <section style={styles.panel}>
+    <h2>Welcome to MediDose BD</h2>
+    <p>Select your section</p>
 
-            <button
-              style={styles.button}
-              onClick={() => setActivePage('pedi-dose')}
-            >
-              Pedi Dose
-            </button>
-          </section>
-        )}
+    <button
+      style={styles.button}
+      onClick={() => setActivePage('all-drugs')}
+    >
+      All Drugs
+    </button>
+
+    <button
+      style={styles.button}
+      onClick={() => setActivePage('pedi-dose')}
+    >
+      Pedi Dose
+    </button>
+  </section>
+)}
 
         <section style={styles.panel}>
           <h2>Medicine Search</h2>
