@@ -481,60 +481,175 @@ function App() {
     }
   };
 
-  const importPediatricData = async () => {
-    if (!importRows.protocols) {
-      setImportMessage('Please preview the JSON file first.');
-      return;
-    }
+const importPediatricData = async () => {
+  if (!importRows.medicines || !importRows.protocols) {
+    setImportMessage('Please preview the JSON file first.');
+    return;
+  }
 
-    try {
-      setImporting(true);
-      setImportMessage('');
+  try {
+    setImporting(true);
+    setImportMessage('');
 
-      const categories = [
-        'injectable',
-        'syrup',
-        'drops',
-        'nebulization',
-        'fluid',
-        'anticonvulsant',
-      ];
+    const normalize = (value) =>
+      String(value || '').trim().toLowerCase();
 
-      const rows = categories.flatMap((category) =>
-        (importRows.protocols[category] || []).map((item) => ({
-          category,
-          dose_category:
-            item.dose_category || importRows.dose_category || 'pediatric',
-          medicine_form: item.medicine_form || category,
-          name: item.name || item.medicine || item.drug || item.title || null,
-          strength: item.strength || null,
-          dose_text: item.dose || item.dose_text || null,
-          frequency: item.frequency || null,
-          route: item.route || null,
-          source_page: item.source_page || null,
-          details: item,
-          source_name: importRows.source?.filename || 'Pediatric Dose Guide',
-          published: false,
-          review_status: 'pending',
-        }))
-      );
+    // 1. Load existing medicines
+    const { data: existingMedicines, error: loadError } = await supabase
+      .from('medicines')
+      .select('id, generic_name, formulation');
 
-      if (rows.length === 0) {
-        setImportMessage('No protocol data found.');
-        return;
-      }
+    if (loadError) throw loadError;
 
-      const { error } = await supabase.from('pediatric_protocols').insert(rows);
+    const medicineMap = new Map(
+      (existingMedicines || []).map((medicine) => [
+        normalize(medicine.generic_name) + '|' + normalize(medicine.formulation),
+        medicine.id,
+      ])
+    );
+
+    // 2. Prepare new medicines
+    const newMedicines = (importRows.medicines || [])
+      .filter((item) => item.generic_name)
+      .filter((item) => {
+        const key =
+          normalize(item.generic_name) + '|' + normalize(item.formulation);
+        return !medicineMap.has(key);
+      })
+      .map((item) => ({
+        generic_name: item.generic_name,
+        brand_names: Array.isArray(item.brand_names)
+          ? item.brand_names
+          : String(item.brand_names || '')
+              .split(',')
+              .map((brand) => brand.trim())
+              .filter(Boolean),
+        formulation: item.formulation || '',
+        strength: item.strength || '',
+        published: false,
+      }));
+
+    if (newMedicines.length > 0) {
+      const { error } = await supabase
+        .from('medicines')
+        .insert(newMedicines);
 
       if (error) throw error;
-
-      setImportMessage(`${rows.length} records imported successfully!`);
-    } catch (error) {
-      setImportMessage('Import failed: ' + error.message);
-    } finally {
-      setImporting(false);
     }
-  };
+
+    // 3. Reload medicines to get their database IDs
+    const { data: allMedicines, error: reloadError } = await supabase
+      .from('medicines')
+      .select('id, generic_name, formulation');
+
+    if (reloadError) throw reloadError;
+
+    allMedicines.forEach((medicine) => {
+      const key =
+        normalize(medicine.generic_name) + '|' + normalize(medicine.formulation);
+      medicineMap.set(key, medicine.id);
+    });
+
+    // 4. Prepare dose rules for review
+    const doseRows = (importRows.dose_rules || [])
+      .map((item) => {
+        const genericName =
+          item.generic_name || item.medicine_name || item.medicine;
+
+        const medicine = allMedicines.find(
+          (entry) => normalize(entry.generic_name) === normalize(genericName)
+        );
+
+        const dose = Number(item.dose_value);
+        const frequency = Number(item.frequency_per_day);
+
+        if (!medicine || !Number.isFinite(dose) || dose <= 0 ||
+            !Number.isFinite(frequency) || frequency <= 0) {
+          return null;
+        }
+
+        return {
+          dose_category: item.dose_category || 'pediatric',
+          medicine_id: medicine.id,
+          indication: item.indication || '',
+          age_min_days:
+            item.age_min_days === '' || item.age_min_days == null
+              ? null
+              : Number(item.age_min_days),
+          age_max_days:
+            item.age_max_days === '' || item.age_max_days == null
+              ? null
+              : Number(item.age_max_days),
+          dose_value: dose,
+          dose_basis: item.dose_basis || 'mg/kg/dose',
+          frequency_per_day: frequency,
+          max_single_mg: item.max_single_mg || null,
+          max_daily_mg: item.max_daily_mg || null,
+          concentration_mg_per_ml: item.concentration_mg_per_ml || null,
+          duration: item.duration || '',
+          route: item.route || '',
+          reference: '',
+          review_status: 'needs_review',
+        };
+      })
+      .filter(Boolean);
+
+    if (doseRows.length > 0) {
+      const { error } = await supabase
+        .from('dose_rules')
+        .insert(doseRows);
+
+      if (error) throw error;
+    }
+
+    // 5. Import pediatric protocols
+    const categories = [
+      'injectable',
+      'syrup',
+      'drops',
+      'nebulization',
+      'fluid',
+      'anticonvulsant',
+    ];
+
+    const protocolRows = categories.flatMap((category) =>
+      (importRows.protocols[category] || []).map((item) => ({
+        category,
+        dose_category: item.dose_category || 'pediatric',
+        medicine_form: item.medicine_form || category,
+        name: item.name || item.medicine || item.drug || item.title || null,
+        strength: item.strength || null,
+        dose_text: item.dose || item.dose_text || null,
+        frequency: item.frequency || null,
+        route: item.route || null,
+        source_page: item.source_page || null,
+        details: item,
+        source_name:
+          importRows.source?.filename || 'Pediatric Dose Guide',
+        published: false,
+        review_status: 'pending',
+      }))
+    );
+
+    if (protocolRows.length > 0) {
+      const { error } = await supabase
+        .from('pediatric_protocols')
+        .insert(protocolRows);
+
+      if (error) throw error;
+    }
+
+    setImportMessage(
+      `Import successful! New medicines: ${newMedicines.length}, Dose Rules: ${doseRows.length}, Protocols: ${protocolRows.length}.`
+    );
+
+    await loadAdminData();
+  } catch (error) {
+    setImportMessage('Import failed: ' + error.message);
+  } finally {
+    setImporting(false);
+  }
+};
   useEffect(() => {
     loadPublicData();
     checkUser();
