@@ -7,7 +7,7 @@ const emptyMedicine = {
   brand_names: '',
   formulation: '',
   strength: '',
-  published: false,
+  published: false, 
 };
 const emptyRule = {
   dose_category: '',
@@ -2150,6 +2150,13 @@ async function addProtocolToCalculator(item) {
                     })
                   }
                 >
+            <button
+  style={styles.button}
+  type="button"
+  onClick={() => addProtocolToCalculator(item)}
+>
+  Add to Calculator
+</button>
                   Verify
                 </button>
 
