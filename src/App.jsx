@@ -412,6 +412,7 @@ function App() {
   const [editingRule, setEditingRule] = useState(null);
   const [importRows, setImportRows] = useState([]);
   const [pediatricProtocols, setPediatricProtocols] = useState([]);
+  const [pediatricSearch, setPediatricSearch] = useState('');
   const [publicProtocols, setPublicProtocols] = useState([]);
   const [importMessage, setImportMessage] = useState('');
   const [importing, setImporting] = useState(false);
@@ -1984,8 +1985,23 @@ const importPediatricData = async () => {
               </div>
             )}
             <h3>Pediatric Imported Records ({pediatricProtocols.length})</h3>
+            <input
+  type="text"
+  placeholder="Search medicine, category, status..."
+  value={pediatricSearch}
+  onChange={(e) => setPediatricSearch(e.target.value)}
+  style={styles.input}
+/>
 
-            {pediatricProtocols.map((item) => (
+           {pediatricProtocols
+  .filter((item) =>
+    Object.values(item).some((value) =>
+      String(value ?? '')
+        .toLowerCase()
+        .includes(pediatricSearch.trim().toLowerCase())
+    )
+  )
+  .map((item) => (
               <div key={item.id} style={styles.panel}>
                 <p>
                   <strong>{item.name || 'Name not available'}</strong>
