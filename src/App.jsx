@@ -941,6 +941,120 @@ const importPediatricData = async () => {
     setMessage('Record deleted successfully.');
     await loadAdminData();
   }
+  
+async function addProtocolToCalculator(item) {
+  const dose = prompt('Enter numeric dose value (e.g. 15):');
+  if (dose === null || !dose.trim()) return;
+
+  const basis = prompt(
+    'Dose basis: mg/kg/dose, mg/kg/day, mg/dose, mg/day',
+    'mg/kg/dose'
+  );
+  if (basis === null) return;
+
+  const frequency = prompt(
+    'Frequency per day: OD=1, BD=2, TDS=3, QDS=4',
+    ''
+  );
+  if (frequency === null) return;
+
+  const route = prompt('Route (IV, IM, Oral etc.):', item.route || '');
+  if (route === null || !route.trim()) return;
+
+  const minAge = prompt('Minimum age in days (blank if not specified):', '');
+  if (minAge === null) return;
+
+  const maxAge = prompt('Maximum age in days (blank if not specified):', '');
+  if (maxAge === null) return;
+
+  const concentration = prompt(
+    'Concentration in mg/mL (blank if not applicable):',
+    ''
+  );
+  if (concentration === null) return;
+
+  const doseValue = Number(dose);
+  const frequencyValue = Number(frequency);
+
+  if (
+    !Number.isFinite(doseValue) || doseValue <= 0 ||
+    !['mg/kg/dose', 'mg/kg/day', 'mg/dose', 'mg/day'].includes(basis) ||
+    !Number.isInteger(frequencyValue) || frequencyValue <= 0 ||
+    (minAge.trim() !== '' && Number(minAge) < 0) ||
+    (maxAge.trim() !== '' && Number(maxAge) < 0) ||
+    (minAge.trim() !== '' && maxAge.trim() !== '' &&
+      Number(maxAge) < Number(minAge)) ||
+    (concentration.trim() !== '' &&
+      (!Number.isFinite(Number(concentration)) || Number(concentration) <= 0))
+  ) {
+    alert('Invalid dose information. Please check the values.');
+    return;
+  }
+
+  const formulation = item.medicine_form || item.category || '';
+
+  let { data: medicine, error } = await supabase
+    .from('medicines')
+    .select('*')
+    .eq('generic_name', item.name)
+    .eq('formulation', formulation)
+    .maybeSingle();
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  if (!medicine) {
+    const result = await supabase
+      .from('medicines')
+      .insert([{
+        generic_name: item.name,
+        brand_names: String(item.brand_names || '')
+          .split(',')
+          .map(x => x.trim())
+          .filter(Boolean),
+        formulation,
+        strength: item.strength || '',
+        published: false
+      }])
+      .select()
+      .single();
+
+    if (result.error) {
+      alert(result.error.message);
+      return;
+    }
+    medicine = result.data;
+  }
+
+  const { error: ruleError } = await supabase
+    .from('dose_rules')
+    .insert([{
+      dose_category: item.dose_category || 'pediatric',
+      medicine_id: medicine.id,
+      indication: '',
+      age_min_days: minAge.trim() === '' ? null : Number(minAge),
+      age_max_days: maxAge.trim() === '' ? null : Number(maxAge),
+      dose_value: doseValue,
+      dose_basis: basis,
+      frequency_per_day: frequencyValue,
+      concentration_mg_per_ml:
+        concentration.trim() === '' ? null : Number(concentration),
+      route: route.trim(),
+      duration: '',
+      review_status: 'needs_review'
+    }]);
+
+  if (ruleError) {
+    alert(ruleError.message);
+    return;
+  }
+
+  alert('Dose Rule saved as Needs Review. Verify it before publishing.');
+  await loadAdminData();
+}
+
   function editPediatricProtocol(item) {
     const name = prompt('Medicine Name:', item.name || '');
     if (name === null) return;
@@ -2018,6 +2132,13 @@ const importPediatricData = async () => {
                 <button
                   style={styles.button}
                   onClick={() => editPediatricProtocol(item)}
+                  <button
+  style={styles.button}
+  type="button"
+  onClick={() => addProtocolToCalculator(item)}
+>
+  Add to Calculator
+</button>
                 >
                   Edit
                 </button>
