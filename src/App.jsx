@@ -2107,80 +2107,102 @@ async function addProtocolToCalculator(item) {
   style={styles.input}
 />
 
-           {pediatricProtocols
-  .filter((item) =>
-    Object.values(item).some((value) =>
+          {[
+  { key: 'syrup', title: 'Syrup' },
+  { key: 'injectable', title: 'Injectable' },
+  { key: 'drops', title: 'Drops' },
+  { key: 'nebulization', title: 'Nebulization' },
+  { key: 'fluid', title: 'IV Fluid' },
+  { key: 'anticonvulsant', title: 'Anticonvulsant' },
+].map((group) => {
+  const records = pediatricProtocols.filter((item) => {
+    const matchesCategory =
+      String(item.category || '').toLowerCase() === group.key;
+
+    const matchesSearch = Object.values(item).some((value) =>
       String(value ?? '')
         .toLowerCase()
         .includes(pediatricSearch.trim().toLowerCase())
-    )
-  )
-  .map((item) => (
-    <div key={item.id} style={styles.panel}>
-      <p>
-        <strong>{item.name || 'Name not available'}</strong>
-      </p>
+    );
 
-      <p>Category: {item.category}</p>
-      <p>Dose Category: {item.dose_category || 'N/A'}</p>
-      <p>Medicine Form: {item.medicine_form || 'N/A'}</p>
-      <p>Strength: {item.strength || 'N/A'}</p>
-      <p>Dose: {item.dose_text || 'N/A'}</p>
-      <p>Status: {item.review_status}</p>
-      <p>
-        Publication: {item.published ? 'Published' : 'Not published'}
-      </p>
+    return matchesCategory && matchesSearch;
+  });
 
-      <button
-        style={styles.button}
-        type="button"
-        onClick={() => editPediatricProtocol(item)}
-      >
-        Edit
-      </button>
+  return (
+    <div key={group.key}>
+      <h3>
+        {group.title} ({records.length})
+      </h3>
 
-      <button
-        style={styles.button}
-        type="button"
-        onClick={() => addProtocolToCalculator(item)}
-      >
-        Add to Calculator
-      </button>
+      {records.map((item) => (
+        <div key={item.id} style={styles.panel}>
+          <p>
+            <strong>{item.name || 'Name not available'}</strong>
+          </p>
 
-      <button
-        style={styles.button}
-        type="button"
-        onClick={() =>
-          updatePediatricProtocol(item.id, {
-            review_status: 'verified',
-          })
-        }
-      >
-        Verify
-      </button>
+          <p>Category: {item.category}</p>
+          <p>Dose Category: {item.dose_category || 'N/A'}</p>
+          <p>Medicine Form: {item.medicine_form || 'N/A'}</p>
+          <p>Strength: {item.strength || 'N/A'}</p>
+          <p>Dose: {item.dose_text || 'N/A'}</p>
+          <p>Status: {item.review_status}</p>
+          <p>
+            Publication: {item.published ? 'Published' : 'Not published'}
+          </p>
 
-      <button
-        style={styles.button}
-        type="button"
-        onClick={() => deletePediatricProtocol(item.id)}
-      >
-        Delete
-      </button>
+          <button
+            style={styles.button}
+            type="button"
+            onClick={() => editPediatricProtocol(item)}
+          >
+            Edit
+          </button>
 
-      <button
-        style={styles.button}
-        type="button"
-        onClick={() =>
-          updatePediatricProtocol(item.id, {
-            published: true,
-          })
-        }
-        disabled={item.review_status !== 'verified'}
-      >
-        Publish
-      </button>
+          <button
+            style={styles.button}
+            type="button"
+            onClick={() => addProtocolToCalculator(item)}
+          >
+            Add to Calculator
+          </button>
+
+          <button
+            style={styles.button}
+            type="button"
+            onClick={() =>
+              updatePediatricProtocol(item.id, {
+                review_status: 'verified',
+              })
+            }
+          >
+            Verify
+          </button>
+
+          <button
+            style={styles.button}
+            type="button"
+            onClick={() => deletePediatricProtocol(item.id)}
+          >
+            Delete
+          </button>
+
+          <button
+            style={styles.button}
+            type="button"
+            onClick={() =>
+              updatePediatricProtocol(item.id, {
+                published: true,
+              })
+            }
+            disabled={item.review_status !== 'verified'}
+          >
+            Publish
+          </button>
+        </div>
+      ))}
     </div>
-  ))}
+  );
+})}
             <h3>Medicine List</h3>
 
             {medicines.map((m) => (
