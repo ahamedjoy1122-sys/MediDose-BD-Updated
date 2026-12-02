@@ -942,8 +942,16 @@ const importPediatricData = async () => {
     await loadAdminData();
   }
   
+
 async function addProtocolToCalculator(item) {
-  const dose = prompt('Enter numeric dose value (e.g. 15):');
+  if (!isAdmin) return;
+
+  if (!item.name || !item.name.trim()) {
+    alert('Medicine name is missing. Please edit this record first.');
+    return;
+  }
+
+  const dose = prompt('Enter verified numeric dose value:');
   if (dose === null || !dose.trim()) return;
 
   const basis = prompt(
@@ -953,10 +961,9 @@ async function addProtocolToCalculator(item) {
   if (basis === null) return;
 
   const frequency = prompt(
-    'Frequency per day: OD=1, BD=2, TDS=3, QDS=4',
-    ''
+    'Frequency per day: OD=1, BD=2, TDS=3, QDS=4'
   );
-  if (frequency === null) return;
+  if (frequency === null || !frequency.trim()) return;
 
   const route = prompt('Route (IV, IM, Oral etc.):', item.route || '');
   if (route === null || !route.trim()) return;
@@ -980,8 +987,10 @@ async function addProtocolToCalculator(item) {
     !Number.isFinite(doseValue) || doseValue <= 0 ||
     !['mg/kg/dose', 'mg/kg/day', 'mg/dose', 'mg/day'].includes(basis) ||
     !Number.isInteger(frequencyValue) || frequencyValue <= 0 ||
-    (minAge.trim() !== '' && Number(minAge) < 0) ||
-    (maxAge.trim() !== '' && Number(maxAge) < 0) ||
+    (minAge.trim() !== '' &&
+      (!Number.isFinite(Number(minAge)) || Number(minAge) < 0)) ||
+    (maxAge.trim() !== '' &&
+      (!Number.isFinite(Number(maxAge)) || Number(maxAge) < 0)) ||
     (minAge.trim() !== '' && maxAge.trim() !== '' &&
       Number(maxAge) < Number(minAge)) ||
     (concentration.trim() !== '' &&
@@ -993,67 +1002,93 @@ async function addProtocolToCalculator(item) {
 
   const formulation = item.medicine_form || item.category || '';
 
-  let { data: medicine, error } = await supabase
-    .from('medicines')
-    .select('*')
-    .eq('generic_name', item.name)
-    .eq('formulation', formulation)
-    .maybeSingle();
-
-  if (error) {
-    alert(error.message);
-    return;
-  }
-
-  if (!medicine) {
-    const result = await supabase
+  try {
+    const { data: medicine, error } = await supabase
       .from('medicines')
-      .insert([{
-        generic_name: item.name,
-        brand_names: String(item.brand_names || '')
-          .split(',')
-          .map(x => x.trim())
-          .filter(Boolean),
-        formulation,
-        strength: item.strength || '',
-        published: false
-      }])
-      .select()
-      .single();
+      .select('*')
+      .eq('generic_name', item.name.trim())
+      .eq('formulation', formulation)
+      .maybeSingle();
 
-    if (result.error) {
-      alert(result.error.message);
+    if (error) throw error;
+
+    let medicineRecord = medicine;
+
+    if (!medicineRecord) {
+      const { data, error: medicineError } = await supabase
+        .from('medicines')
+        .insert([{
+          generic_name: item.name.trim(),
+          brand_names: String(item.brand_names || '')
+            .split(',')
+            .map(x => x.trim())
+            .filter(Boolean),
+          formulation,
+          strength: item.strength || '',
+          published: false
+        }])
+        .select()
+        .single();
+
+      if (medicineError) throw medicineError;
+      medicineRecord = data;
+    }
+
+    let duplicateQuery = supabase
+      .from('dose_rules')
+      .select('id')
+      .eq('medicine_id', medicineRecord.id)
+      .eq('dose_category', item.dose_category || 'pediatric')
+      .eq('dose_value', doseValue)
+      .eq('dose_basis', basis)
+      .eq('frequency_per_day', frequencyValue)
+      .eq('route', route.trim());
+
+    duplicateQuery = minAge.trim() === ''
+      ? duplicateQuery.is('age_min_days', null)
+      : duplicateQuery.eq('age_min_days', Number(minAge));
+
+    duplicateQuery = maxAge.trim() === ''
+      ? duplicateQuery.is('age_max_days', null)
+      : duplicateQuery.eq('age_max_days', Number(maxAge));
+
+    const { data: existingRules, error: duplicateError } =
+      await duplicateQuery;
+
+    if (duplicateError) throw duplicateError;
+
+    if (existingRules && existingRules.length > 0) {
+      alert('This Dose Rule already exists. No duplicate was created.');
       return;
     }
-    medicine = result.data;
+
+    const { error: ruleError } = await supabase
+      .from('dose_rules')
+      .insert([{
+        dose_category: item.dose_category || 'pediatric',
+        medicine_id: medicineRecord.id,
+        indication: '',
+        age_min_days: minAge.trim() === '' ? null : Number(minAge),
+        age_max_days: maxAge.trim() === '' ? null : Number(maxAge),
+        dose_value: doseValue,
+        dose_basis: basis,
+        frequency_per_day: frequencyValue,
+        concentration_mg_per_ml:
+          concentration.trim() === '' ? null : Number(concentration),
+        route: route.trim(),
+        duration: '',
+        review_status: 'needs_review'
+      }]);
+
+    if (ruleError) throw ruleError;
+
+    alert('Dose Rule saved as Needs Review. Verify before publishing.');
+    await loadAdminData();
+  } catch (error) {
+    alert('Error: ' + error.message);
   }
-
-  const { error: ruleError } = await supabase
-    .from('dose_rules')
-    .insert([{
-      dose_category: item.dose_category || 'pediatric',
-      medicine_id: medicine.id,
-      indication: '',
-      age_min_days: minAge.trim() === '' ? null : Number(minAge),
-      age_max_days: maxAge.trim() === '' ? null : Number(maxAge),
-      dose_value: doseValue,
-      dose_basis: basis,
-      frequency_per_day: frequencyValue,
-      concentration_mg_per_ml:
-        concentration.trim() === '' ? null : Number(concentration),
-      route: route.trim(),
-      duration: '',
-      review_status: 'needs_review'
-    }]);
-
-  if (ruleError) {
-    alert(ruleError.message);
-    return;
-  }
-
-  alert('Dose Rule saved as Needs Review. Verify it before publishing.');
-  await loadAdminData();
 }
+
 
   function editPediatricProtocol(item) {
     const name = prompt('Medicine Name:', item.name || '');
