@@ -2116,70 +2116,71 @@ async function addProtocolToCalculator(item) {
     )
   )
   .map((item) => (
-              <div key={item.id} style={styles.panel}>
-                <p>
-                  <strong>{item.name || 'Name not available'}</strong>
-                </p>
-                <p>Category: {item.category}</p>
-                <p>Dose Category: {item.dose_category || 'N/A'}</p>
-                <p>Medicine Form: {item.medicine_form || 'N/A'}</p>
-                <p>Strength: {item.strength || 'N/A'}</p>
-                <p>Dose: {item.dose_text || 'N/A'}</p>
-                <p>Status: {item.review_status}</p>
-                <p>
-                  Publication: {item.published ? 'Published' : 'Not published'}
-                </p>
-                <button
-                  style={styles.button}
-                  onClick={() => editPediatricProtocol(item)}
-                  <button
-  style={styles.button}
-  type="button"
-  onClick={() => addProtocolToCalculator(item)}
->
-  Add to Calculator
-</button>
-                >
-                  Edit
-                </button>
-                <button
-                  style={styles.button}
-                  onClick={() =>
-                    updatePediatricProtocol(item.id, {
-                      review_status: 'verified',
-                    })
-                  }
-                >
-            <button
-  style={styles.button}
-  type="button"
-  onClick={() => addProtocolToCalculator(item)}
->
-  Add to Calculator
-</button>
-                  Verify
-                </button>
+    <div key={item.id} style={styles.panel}>
+      <p>
+        <strong>{item.name || 'Name not available'}</strong>
+      </p>
 
-                <button
-                  style={styles.button}
-                  onClick={() => deletePediatricProtocol(item.id)}
-                >
-                  Delete
-                </button>
+      <p>Category: {item.category}</p>
+      <p>Dose Category: {item.dose_category || 'N/A'}</p>
+      <p>Medicine Form: {item.medicine_form || 'N/A'}</p>
+      <p>Strength: {item.strength || 'N/A'}</p>
+      <p>Dose: {item.dose_text || 'N/A'}</p>
+      <p>Status: {item.review_status}</p>
+      <p>
+        Publication: {item.published ? 'Published' : 'Not published'}
+      </p>
 
-                <button
-                  style={styles.button}
-                  onClick={() =>
-                    updatePediatricProtocol(item.id, {
-                      published: true,
-                    })
-                  }
-                  disabled={item.review_status !== 'verified'}
-                >
-                  Publish
-                </button>
-              </div>
-            ))}
+      <button
+        style={styles.button}
+        type="button"
+        onClick={() => editPediatricProtocol(item)}
+      >
+        Edit
+      </button>
+
+      <button
+        style={styles.button}
+        type="button"
+        onClick={() => addProtocolToCalculator(item)}
+      >
+        Add to Calculator
+      </button>
+
+      <button
+        style={styles.button}
+        type="button"
+        onClick={() =>
+          updatePediatricProtocol(item.id, {
+            review_status: 'verified',
+          })
+        }
+      >
+        Verify
+      </button>
+
+      <button
+        style={styles.button}
+        type="button"
+        onClick={() => deletePediatricProtocol(item.id)}
+      >
+        Delete
+      </button>
+
+      <button
+        style={styles.button}
+        type="button"
+        onClick={() =>
+          updatePediatricProtocol(item.id, {
+            published: true,
+          })
+        }
+        disabled={item.review_status !== 'verified'}
+      >
+        Publish
+      </button>
+    </div>
+  ))}
             <h3>Medicine List</h3>
 
             {medicines.map((m) => (
