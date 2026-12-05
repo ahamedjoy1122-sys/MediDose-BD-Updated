@@ -140,12 +140,15 @@ function calculatePediInjectableDose(medicineId, age, weight, rules, isAdmin) {
     };
   }
 
-  const dose = Number(rule.dose_value);
-  const frequency = Number(rule.frequency_per_day);
+  const dose = rule.dose_value === null || rule.dose_value === '' ? NaN : Number(rule.dose_value);
+  const frequency = rule.frequency_per_day === null || rule.frequency_per_day === '' ? null : Number(rule.frequency_per_day);
   const basis = (rule.dose_basis || '').toLowerCase().replace(/\s/g, '');
 
-  if (dose <= 0 || frequency <= 0) {
-    return { error: 'Invalid dose rule. Please review the saved data.' };
+  if (!Number.isFinite(dose) || dose <= 0) {
+    return { error: 'Dose calculation data not available for this medicine yet.' };
+  }
+  if (['mg/kg/day', 'mg/day'].includes(basis) && (!Number.isFinite(frequency) || frequency <= 0)) {
+    return { error: 'Frequency data is required for this dose basis.' };
   }
 
   let mg;
@@ -760,75 +763,79 @@ const importPediatricData = async () => {
 
   async function editPediatricProtocol(item) {
     const current = item.details?.calculator || {};
-    const name = prompt('Medicine Name:', item.name || '');
+    const ask = (label, value = '') => prompt(label, value ?? '');
+
+    const name = ask('Generic Name (required):', item.name || '');
     if (name === null) return;
-    const category = prompt('Category:', item.category || '');
+    const category = ask('Category (required, e.g. injectable/syrup/drops):', item.category || '');
     if (category === null) return;
-    const doseCategory = prompt('Dose Category (pediatric/neonatal/adult):', item.dose_category || 'pediatric');
-    if (doseCategory === null) return;
-    const medicineForm = prompt('Medicine Form / Formulation:', item.medicine_form || '');
+    const medicineForm = ask('Medicine Form (required):', item.medicine_form || '');
     if (medicineForm === null) return;
-    const brandNames = prompt('Brand Names (comma separated):', item.brand_names || '');
-    if (brandNames === null) return;
-    const searchTerms = prompt('Alternative Names / Synonyms (comma separated):', item.search_terms || '');
-    if (searchTerms === null) return;
-    const strength = prompt('Strength:', item.strength || '');
+    const strength = ask('Strength (required):', item.strength || '');
     if (strength === null) return;
-    const dose = prompt('Dose description (display text):', item.dose_text || '');
-    if (dose === null) return;
-    const doseValue = prompt('Numeric dose value (required for calculator):', current.dose_value ?? '');
-    if (doseValue === null) return;
-    const doseBasis = prompt('Dose basis (mg/kg/dose, mg/kg/day, mg/dose, mg/day):', current.dose_basis || 'mg/kg/dose');
-    if (doseBasis === null) return;
-    const frequency = prompt('Frequency per day (OD=1, BD=2, TDS=3, QDS=4):', current.frequency_per_day ?? '');
-    if (frequency === null) return;
-    const minAge = prompt('Minimum age in days (blank if not specified):', current.age_min_days ?? '');
-    if (minAge === null) return;
-    const maxAge = prompt('Maximum age in days (blank if not specified):', current.age_max_days ?? '');
-    if (maxAge === null) return;
-    const maxSingle = prompt('Maximum single dose in mg (optional):', current.max_single_mg ?? '');
-    if (maxSingle === null) return;
-    const maxDaily = prompt('Maximum daily dose in mg (optional):', current.max_daily_mg ?? '');
-    if (maxDaily === null) return;
-    const concentration = prompt('Concentration in mg/mL (optional):', current.concentration_mg_per_ml ?? '');
-    if (concentration === null) return;
-    const route = prompt('Route:', item.route || current.route || '');
+
+    const brandNames = ask('Brand Name (optional):', item.brand_names || '');
+    if (brandNames === null) return;
+    const searchTerms = ask('Alternative Names (optional):', item.search_terms || '');
+    if (searchTerms === null) return;
+    const route = ask('Route (optional):', item.route || current.route || '');
     if (route === null) return;
-    const frequencyText = prompt('Frequency display (e.g. BD, TDS):', item.frequency || '');
+    const dose = ask('Dose Description (optional):', item.dose_text || '');
+    if (dose === null) return;
+    const doseValue = ask('Numeric Dose Value (optional, for calculation):', current.dose_value ?? '');
+    if (doseValue === null) return;
+    const doseBasis = ask('Dose Basis (optional: mg/kg/dose, mg/kg/day, mg/dose, mg/day):', current.dose_basis || 'mg/kg/dose');
+    if (doseBasis === null) return;
+    const frequency = ask('Frequency per day (optional, e.g. OD=1, BD=2, TDS=3):', current.frequency_per_day ?? '');
+    if (frequency === null) return;
+    const concentration = ask('Concentration mg/mL (optional):', current.concentration_mg_per_ml ?? '');
+    if (concentration === null) return;
+    const frequencyText = ask('Frequency display (optional, e.g. BD, TDS):', item.frequency || '');
     if (frequencyText === null) return;
-    const indication = prompt('Indication (optional):', current.indication || '');
+    const indication = ask('Indication (optional):', current.indication || '');
     if (indication === null) return;
-    const duration = prompt('Duration (optional):', current.duration || '');
+    const duration = ask('Duration (optional):', current.duration || '');
     if (duration === null) return;
 
-    const numericOrNull = (value) => value.trim() === '' ? null : Number(value);
+    if (!name.trim() || !category.trim() || !medicineForm.trim() || !strength.trim()) {
+      alert('Generic Name, Category, Medicine Form and Strength are required.');
+      return;
+    }
+
+    const numericOrNull = (value) => String(value ?? '').trim() === '' ? null : Number(value);
     const calculator = {
       ...current,
       dose_value: numericOrNull(doseValue),
-      dose_basis: doseBasis.trim().toLowerCase(),
+      dose_basis: doseBasis.trim().toLowerCase() || 'mg/kg/dose',
       frequency_per_day: numericOrNull(frequency),
-      age_min_days: numericOrNull(minAge),
-      age_max_days: numericOrNull(maxAge),
-      max_single_mg: numericOrNull(maxSingle),
-      max_daily_mg: numericOrNull(maxDaily),
+      age_min_days: null,
+      age_max_days: null,
+      max_single_mg: null,
+      max_daily_mg: null,
       concentration_mg_per_ml: numericOrNull(concentration),
       route: route.trim(),
       indication: indication.trim(),
       duration: duration.trim(),
     };
     const validBases = ['mg/kg/dose', 'mg/kg/day', 'mg/dose', 'mg/day'];
-    if (
-      !Number.isFinite(calculator.dose_value) || calculator.dose_value <= 0 ||
-      !validBases.includes(calculator.dose_basis) ||
-      !Number.isInteger(calculator.frequency_per_day) || calculator.frequency_per_day <= 0 ||
-      !calculator.route ||
-      (calculator.age_min_days !== null && (!Number.isFinite(calculator.age_min_days) || calculator.age_min_days < 0)) ||
-      (calculator.age_max_days !== null && (!Number.isFinite(calculator.age_max_days) || calculator.age_max_days < 0)) ||
-      (calculator.age_min_days !== null && calculator.age_max_days !== null && calculator.age_max_days < calculator.age_min_days) ||
-      [calculator.max_single_mg, calculator.max_daily_mg, calculator.concentration_mg_per_ml]
-        .some((value) => value !== null && (!Number.isFinite(value) || value <= 0))
-    ) {
-      alert('Dose information is incomplete or invalid. Please edit the record again.');
+    const hasDose = calculator.dose_value !== null;
+    if (hasDose && (!Number.isFinite(calculator.dose_value) || calculator.dose_value <= 0 || !validBases.includes(calculator.dose_basis))) {
+      alert('If Numeric Dose Value is entered, enter a valid positive dose and valid Dose Basis.');
+      return;
+    }
+    if (hasDose && ['mg/kg/day', 'mg/day'].includes(calculator.dose_basis) &&
+        (!Number.isFinite(calculator.frequency_per_day) || calculator.frequency_per_day <= 0)) {
+      alert('Frequency per day is required only for mg/kg/day or mg/day dose basis.');
+      return;
+    }
+    if (calculator.frequency_per_day !== null &&
+        (!Number.isFinite(calculator.frequency_per_day) || calculator.frequency_per_day <= 0)) {
+      alert('Frequency must be a positive number, or left blank.');
+      return;
+    }
+    if (calculator.concentration_mg_per_ml !== null &&
+        (!Number.isFinite(calculator.concentration_mg_per_ml) || calculator.concentration_mg_per_ml <= 0)) {
+      alert('Concentration must be a positive number, or left blank.');
       return;
     }
 
@@ -839,55 +846,61 @@ const importPediatricData = async () => {
         if (error) throw error;
       }
       if (current.medicine_id) {
-        let otherVerifiedQuery = supabase.from('dose_rules').select('id')
-          .eq('medicine_id', current.medicine_id).eq('review_status', 'verified');
-        if (current.dose_rule_id) otherVerifiedQuery = otherVerifiedQuery.neq('id', current.dose_rule_id);
-        const { data: otherVerified, error } = await otherVerifiedQuery;
+        const { error } = await supabase.from('medicines')
+          .update({ published: false }).eq('id', current.medicine_id);
         if (error) throw error;
-        if (!otherVerified || otherVerified.length === 0) {
-          const { error: unpublishError } = await supabase.from('medicines')
-            .update({ published: false }).eq('id', current.medicine_id);
-          if (unpublishError) throw unpublishError;
-        }
       }
+      const { error } = await supabase.from('pediatric_protocols').update({
+        name: name.trim(),
+        category: category.trim().toLowerCase(),
+        dose_category: (item.dose_category || 'pediatric').trim().toLowerCase(),
+        medicine_form: medicineForm.trim().toLowerCase(),
+        strength: strength.trim(),
+        brand_names: brandNames.trim(),
+        search_terms: searchTerms.trim(),
+        dose_text: dose.trim(),
+        frequency: frequencyText.trim(),
+        route: route.trim(),
+        details: {
+          ...(item.details && typeof item.details === 'object' ? item.details : {}),
+          calculator,
+        },
+        review_status: 'pending',
+        published: false,
+      }).eq('id', item.id);
+      if (error) throw error;
+      setMessage('Edited and saved. Optional fields can remain blank. Verify, then Publish.');
+      await loadAdminData();
     } catch (error) {
-      setMessage('Could not reset previous calculator publication: ' + error.message);
-      return;
+      setMessage('Could not save edit: ' + error.message);
     }
-
-    updatePediatricProtocol(item.id, {
-      name: name.trim(),
-      category: category.trim().toLowerCase(),
-      dose_category: doseCategory.trim().toLowerCase(),
-      medicine_form: medicineForm.trim().toLowerCase(),
-      strength: strength.trim(),
-      brand_names: brandNames.trim(),
-      search_terms: searchTerms.trim(),
-      dose_text: dose.trim(),
-      frequency: frequencyText.trim(),
-      route: route.trim(),
-      details: {
-        ...(item.details && typeof item.details === 'object' ? item.details : {}),
-        calculator,
-      },
-      review_status: 'pending',
-      published: false,
-    });
   }
 
   async function verifyPediatricProtocol(item) {
     if (!isAdmin) return;
-    const calculator = item.details?.calculator;
-    if (!calculator || !Number.isFinite(Number(calculator.dose_value)) ||
-        Number(calculator.dose_value) <= 0 || !calculator.dose_basis ||
-        !Number.isInteger(Number(calculator.frequency_per_day)) ||
-        Number(calculator.frequency_per_day) <= 0 || !calculator.route) {
-      alert('Please Edit this record first and enter complete numeric dose information.');
+    const calculator = item.details?.calculator || {};
+    if (!item.name?.trim() || !item.category?.trim() || !item.medicine_form?.trim() || !item.strength?.trim()) {
+      alert('Please Edit this record and fill Generic Name, Category, Medicine Form and Strength.');
       return;
     }
 
+    const hasDose = calculator.dose_value !== null && calculator.dose_value !== undefined && String(calculator.dose_value).trim() !== '';
+    const validBases = ['mg/kg/dose', 'mg/kg/day', 'mg/dose', 'mg/day'];
+    if (hasDose) {
+      const dose = Number(calculator.dose_value);
+      if (!Number.isFinite(dose) || dose <= 0 || !validBases.includes(calculator.dose_basis)) {
+        alert('Numeric Dose Value or Dose Basis is invalid. Leave Numeric Dose Value blank if no calculator dose is available.');
+        return;
+      }
+      if (['mg/kg/day', 'mg/day'].includes(calculator.dose_basis) &&
+          (!Number.isFinite(Number(calculator.frequency_per_day)) || Number(calculator.frequency_per_day) <= 0)) {
+        alert('Frequency per day is required for mg/kg/day or mg/day.');
+        return;
+      }
+    }
+
     try {
-      const formulation = item.medicine_form || item.category || '';
+      const formulation = item.medicine_form.trim();
       let medicineRecord = null;
       if (calculator.medicine_id) {
         const { data, error } = await supabase.from('medicines')
@@ -906,7 +919,7 @@ const importPediatricData = async () => {
         generic_name: item.name.trim(),
         brand_names: String(item.brand_names || '').split(',').map((x) => x.trim()).filter(Boolean),
         formulation,
-        strength: item.strength || '',
+        strength: item.strength.trim(),
         published: false,
       };
       let medicineId = medicineRecord?.id;
@@ -921,30 +934,37 @@ const importPediatricData = async () => {
         createdMedicine = true;
       }
 
-      const rulePayload = {
-        dose_category: item.dose_category || 'pediatric',
-        medicine_id: medicineId,
-        indication: calculator.indication || '',
-        age_min_days: calculator.age_min_days ?? null,
-        age_max_days: calculator.age_max_days ?? null,
-        dose_value: Number(calculator.dose_value),
-        dose_basis: calculator.dose_basis,
-        frequency_per_day: Number(calculator.frequency_per_day),
-        max_single_mg: calculator.max_single_mg ?? null,
-        max_daily_mg: calculator.max_daily_mg ?? null,
-        concentration_mg_per_ml: calculator.concentration_mg_per_ml ?? null,
-        duration: calculator.duration || '',
-        route: calculator.route,
-        review_status: 'verified',
-      };
-      let ruleId = calculator.dose_rule_id;
-      if (ruleId) {
-        const { error } = await supabase.from('dose_rules').update(rulePayload).eq('id', ruleId);
+      let ruleId = null;
+      if (hasDose) {
+        const rulePayload = {
+          dose_category: item.dose_category || 'pediatric',
+          medicine_id: medicineId,
+          indication: calculator.indication || '',
+          age_min_days: null,
+          age_max_days: null,
+          dose_value: Number(calculator.dose_value),
+          dose_basis: calculator.dose_basis,
+          frequency_per_day: calculator.frequency_per_day === null || calculator.frequency_per_day === undefined || calculator.frequency_per_day === '' ? null : Number(calculator.frequency_per_day),
+          max_single_mg: null,
+          max_daily_mg: null,
+          concentration_mg_per_ml: calculator.concentration_mg_per_ml ?? null,
+          duration: calculator.duration || '',
+          route: calculator.route || '',
+          review_status: 'verified',
+        };
+        ruleId = calculator.dose_rule_id || null;
+        if (ruleId) {
+          const { error } = await supabase.from('dose_rules').update(rulePayload).eq('id', ruleId);
+          if (error) throw error;
+        } else {
+          const { data, error } = await supabase.from('dose_rules').insert([rulePayload]).select().single();
+          if (error) throw error;
+          ruleId = data.id;
+        }
+      } else if (calculator.dose_rule_id) {
+        const { error } = await supabase.from('dose_rules')
+          .update({ review_status: 'needs_review' }).eq('id', calculator.dose_rule_id);
         if (error) throw error;
-      } else {
-        const { data, error } = await supabase.from('dose_rules').insert([rulePayload]).select().single();
-        if (error) throw error;
-        ruleId = data.id;
       }
 
       const updatedDetails = {
@@ -955,7 +975,9 @@ const importPediatricData = async () => {
         .update({ details: updatedDetails, review_status: 'verified', published: false }).eq('id', item.id);
       if (protocolError) throw protocolError;
 
-      setMessage('Verified. Now Publish to make it available in the calculator.');
+      setMessage(hasDose
+        ? 'Verified. Publish to make this medicine and its dose rule available.'
+        : 'Verified. No calculator dose entered, but the medicine can still be published as a reference record.');
       await loadAdminData();
     } catch (error) {
       setMessage('Verification failed: ' + error.message);
@@ -964,18 +986,19 @@ const importPediatricData = async () => {
 
   async function publishPediatricProtocol(item) {
     if (!isAdmin) return;
-    const calculator = item.details?.calculator;
-    if (item.review_status !== 'verified' || !calculator?.medicine_id || !calculator?.dose_rule_id) {
+    const calculator = item.details?.calculator || {};
+    if (item.review_status !== 'verified' || !calculator.medicine_id) {
       alert('Verify this record first.');
       return;
     }
     try {
-      const { data: rule, error: ruleError } = await supabase.from('dose_rules')
-        .select('review_status').eq('id', calculator.dose_rule_id).single();
-      if (ruleError) throw ruleError;
-      if (rule.review_status !== 'verified') {
-        alert('The linked dose rule is not verified.');
-        return;
+      if (calculator.dose_rule_id) {
+        const { data: rule, error: ruleError } = await supabase.from('dose_rules')
+          .select('review_status').eq('id', calculator.dose_rule_id).maybeSingle();
+        if (ruleError) throw ruleError;
+        if (!rule || rule.review_status !== 'verified') {
+          throw new Error('Linked dose rule is not verified. Please Verify this record again.');
+        }
       }
       const { error: medicineError } = await supabase.from('medicines')
         .update({ published: true }).eq('id', calculator.medicine_id);
@@ -983,7 +1006,9 @@ const importPediatricData = async () => {
       const { error: protocolError } = await supabase.from('pediatric_protocols')
         .update({ published: true }).eq('id', item.id);
       if (protocolError) throw protocolError;
-      setMessage('Published. This medicine is now available in the calculator.');
+      setMessage(calculator.dose_rule_id
+        ? 'Published. Medicine and dose calculation are now available.'
+        : 'Published. Medicine is available as a reference; dose calculation is not available until dose details are added.');
       await loadAdminData();
     } catch (error) {
       setMessage('Publish failed: ' + error.message);
@@ -1073,9 +1098,13 @@ const importPediatricData = async () => {
       return { error: "Age is outside this rule's range." };
     }
 
-    const dose = Number(rule.dose_value);
-    const frequency = Number(rule.frequency_per_day);
+    const dose = rule.dose_value === null || rule.dose_value === '' ? NaN : Number(rule.dose_value);
+    const frequency = rule.frequency_per_day === null || rule.frequency_per_day === '' ? null : Number(rule.frequency_per_day);
     const basis = (rule.dose_basis || '').toLowerCase().replace(/\s/g, '');
+    if (!Number.isFinite(dose) || dose <= 0) return { error: 'Dose calculation data not available for this medicine yet.' };
+    if (['mg/kg/day', 'mg/day'].includes(basis) && (!Number.isFinite(frequency) || frequency <= 0)) {
+      return { error: 'Frequency data is required for this dose basis.' };
+    }
 
     let mg;
 
@@ -1125,7 +1154,9 @@ const importPediatricData = async () => {
       .includes(search.toLowerCase());
   });
   const pediatricMedicines = medicines.filter((item) =>
-    rules.some((rule) =>
+    publicProtocols.some((protocol) =>
+      String(protocol.details?.calculator?.medicine_id || '') === String(item.id)
+    ) || rules.some((rule) =>
       String(rule.medicine_id) === String(item.id) &&
       (rule.dose_category || '').toLowerCase() === 'pediatric' &&
       rule.review_status === 'verified'
