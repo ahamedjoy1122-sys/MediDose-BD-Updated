@@ -13,8 +13,6 @@ const emptyRule = {
   dose_category: '',
   medicine_id: '',
   indication: '',
-  age_min_days: '',
-  age_max_days: '',
   dose_value: '',
   dose_basis: 'mg/kg/dose',
   frequency_per_day: '',
@@ -93,93 +91,37 @@ const styles = {
   },
 };
 
-function calculatePediInjectableDose(medicineId, age, weight, rules, isAdmin) {
-  const ageDays = age === '' || age == null ? null : Number(age);
+function calculatePediInjectableDose(medicineId, weight, rules, isAdmin) {
   const kg = Number(weight);
-
-  if (!medicineId) {
-    return { error: 'Please select a medicine.' };
-  }
-
+  if (!medicineId) return { error: 'Please select a medicine.' };
   if (weight === '' || !Number.isFinite(kg) || kg <= 0) {
     return { error: 'Please enter a valid weight in kg.' };
   }
-
-  if (ageDays !== null && (!Number.isFinite(ageDays) || ageDays < 0)) {
-    return { error: 'Please enter a valid age.' };
-  }
-
-  const rule = rules.find((r) => {
-    if (
-      String(r.medicine_id) !== String(medicineId) ||
-      (r.dose_category || '').trim().toLowerCase() !== 'pediatric' ||
-      (!isAdmin && r.review_status !== 'verified')
-    ) {
-      return false;
-    }
-
-    const minAge = r.age_min_days;
-    const maxAge = r.age_max_days;
-
-    if (ageDays === null) {
-      return minAge == null && maxAge == null;
-    }
-
-    return (
-      (minAge == null || ageDays >= Number(minAge)) &&
-      (maxAge == null || ageDays <= Number(maxAge))
-    );
-  });
-
-  if (!rule) {
-    return {
-      error:
-        ageDays === null
-          ? 'No verified weight-based dose rule available without age.'
-          : 'No verified dose rule found for this medicine and age.',
-    };
-  }
+  const rule = rules.find((r) =>
+    String(r.medicine_id) === String(medicineId) &&
+    (r.dose_category || '').trim().toLowerCase() === 'pediatric' &&
+    (isAdmin || r.review_status === 'verified')
+  );
+  if (!rule) return { error: 'No verified weight-based dose rule available for this medicine.' };
 
   const dose = rule.dose_value === null || rule.dose_value === '' ? NaN : Number(rule.dose_value);
   const frequency = rule.frequency_per_day === null || rule.frequency_per_day === '' ? null : Number(rule.frequency_per_day);
   const basis = (rule.dose_basis || '').toLowerCase().replace(/\s/g, '');
-
-  if (!Number.isFinite(dose) || dose <= 0) {
-    return { error: 'Dose calculation data not available for this medicine yet.' };
-  }
+  if (!Number.isFinite(dose) || dose <= 0) return { error: 'Dose calculation data not available for this medicine yet.' };
   if (['mg/kg/day', 'mg/day'].includes(basis) && (!Number.isFinite(frequency) || frequency <= 0)) {
     return { error: 'Frequency data is required for this dose basis.' };
   }
-
   let mg;
+  if (basis === 'mg/kg/dose') mg = dose * kg;
+  else if (basis === 'mg/kg/day') mg = (dose * kg) / frequency;
+  else if (basis === 'mg/dose') mg = dose;
+  else if (basis === 'mg/day') mg = dose / frequency;
+  else return { error: 'Unsupported dose basis.' };
 
-  if (basis === 'mg/kg/dose') {
-    mg = dose * kg;
-  } else if (basis === 'mg/kg/day') {
-    mg = (dose * kg) / frequency;
-  } else if (basis === 'mg/dose') {
-    mg = dose;
-  } else if (basis === 'mg/day') {
-    mg = dose / frequency;
-  } else {
-    return { error: 'Unsupported dose basis.' };
-  }
-
-  if (rule.max_single_mg != null && mg > Number(rule.max_single_mg)) {
-    return { error: 'Dose exceeds maximum single dose.' };
-  }
-
-  if (rule.max_daily_mg != null && mg * frequency > Number(rule.max_daily_mg)) {
-    return { error: 'Dose exceeds maximum daily dose.' };
-  }
-
+  if (rule.max_single_mg != null && mg > Number(rule.max_single_mg)) return { error: 'Dose exceeds maximum single dose.' };
+  if (rule.max_daily_mg != null && frequency != null && mg * frequency > Number(rule.max_daily_mg)) return { error: 'Dose exceeds maximum daily dose.' };
   const concentration = Number(rule.concentration_mg_per_ml);
-
-  const volume =
-    Number.isFinite(concentration) && concentration > 0
-      ? mg / concentration
-      : null;
-
+  const volume = Number.isFinite(concentration) && concentration > 0 ? mg / concentration : null;
   return { mg, volume, rule };
 }
 function App() {
@@ -187,9 +129,6 @@ function App() {
   const [activePage, setActivePage] = useState('home');
   const [pediCategory, setPediCategory] = useState('');
   const [pediMedicine, setPediMedicine] = useState('');
-  const [pediAge, setPediAge] = useState('');
-  const [pediAgeYears, setPediAgeYears] = useState('');
-  const [pediAgeMonths, setPediAgeMonths] = useState('');
   const [pediWeight, setPediWeight] = useState('');
   const [pediResult, setPediResult] = useState(null);
   const [pediIndication, setPediIndication] = useState('');
@@ -201,9 +140,6 @@ function App() {
   ];
   const [rules, setRules] = useState([]);
   const [search, setSearch] = useState('');
-  const [age, setAge] = useState('');
-  const [ageYears, setAgeYears] = useState('');
-  const [ageMonths, setAgeMonths] = useState('');
   const [weight, setWeight] = useState('');
   const [selectedMedicine, setSelectedMedicine] = useState(null);
 
@@ -380,14 +316,8 @@ const importPediatricData = async () => {
           dose_category: item.dose_category || 'pediatric',
           medicine_id: medicine.id,
           indication: item.indication || '',
-          age_min_days:
-            item.age_min_days === '' || item.age_min_days == null
-              ? null
-              : Number(item.age_min_days),
-          age_max_days:
-            item.age_max_days === '' || item.age_max_days == null
-              ? null
-              : Number(item.age_max_days),
+          age_min_days: null,
+          age_max_days: null,
           dose_value: dose,
           dose_basis: item.dose_basis || 'mg/kg/dose',
           frequency_per_day: frequency,
@@ -620,11 +550,11 @@ const importPediatricData = async () => {
       dose_category: ruleForm.dose_category,
       medicine_id: ruleForm.medicine_id,
       indication: ruleForm.indication.trim(),
-      age_min_days: optionalNumber(ruleForm.age_min_days),
-      age_max_days: optionalNumber(ruleForm.age_max_days),
+      age_min_days: null,
+      age_max_days: null,
       dose_value: Number(ruleForm.dose_value),
       dose_basis: ruleForm.dose_basis,
-      frequency_per_day: Number(ruleForm.frequency_per_day),
+      frequency_per_day: optionalNumber(ruleForm.frequency_per_day),
       max_single_mg: optionalNumber(ruleForm.max_single_mg),
       max_daily_mg: optionalNumber(ruleForm.max_daily_mg),
       concentration_mg_per_ml: optionalNumber(ruleForm.concentration_mg_per_ml),
@@ -638,12 +568,8 @@ const importPediatricData = async () => {
       !payload.dose_category ||
       !Number.isFinite(payload.dose_value) ||
       payload.dose_value <= 0 ||
-      (payload.age_min_days !== null && payload.age_min_days < 0) ||
-      (payload.age_max_days !== null && payload.age_max_days < 0) ||
-      (payload.age_min_days !== null &&
-        payload.age_max_days !== null &&
-        payload.age_max_days < payload.age_min_days) ||
-      payload.frequency_per_day <= 0
+      (['mg/kg/day', 'mg/day'].includes(String(payload.dose_basis).toLowerCase()) &&
+        (!Number.isFinite(payload.frequency_per_day) || payload.frequency_per_day <= 0))
     ) {
       setMessage('Please check the required dose rule fields.');
       return;
@@ -1063,8 +989,6 @@ const importPediatricData = async () => {
       dose_category: r.dose_category || '',
       medicine_id: r.medicine_id || '',
       indication: r.indication || '',
-      age_min_days: r.age_min_days ?? '',
-      age_max_days: r.age_max_days ?? '',
       dose_value: r.dose_value ?? '',
       dose_basis: r.dose_basis || 'mg/kg/dose',
       frequency_per_day: r.frequency_per_day ?? '',
@@ -1080,24 +1004,7 @@ const importPediatricData = async () => {
 
   function calculateDose(rule) {
     const kg = Number(weight);
-    const ageDays = age === '' ? null : Number(age);
-
-    if (!weight || !Number.isFinite(kg) || kg <= 0 ||
-        (ageDays !== null && (!Number.isFinite(ageDays) || ageDays < 0))) {
-      return { error: 'Enter a valid weight and, when applicable, age.' };
-    }
-
-    if (ageDays === null && (rule.age_min_days != null || rule.age_max_days != null)) {
-      return { error: 'Enter patient age to use this age-specific dose rule.' };
-    }
-    if (
-      ageDays !== null &&
-      ((rule.age_min_days != null && ageDays < Number(rule.age_min_days)) ||
-       (rule.age_max_days != null && ageDays > Number(rule.age_max_days)))
-    ) {
-      return { error: "Age is outside this rule's range." };
-    }
-
+    if (!weight || !Number.isFinite(kg) || kg <= 0) return { error: 'Enter a valid weight in kg.' };
     const dose = rule.dose_value === null || rule.dose_value === '' ? NaN : Number(rule.dose_value);
     const frequency = rule.frequency_per_day === null || rule.frequency_per_day === '' ? null : Number(rule.frequency_per_day);
     const basis = (rule.dose_basis || '').toLowerCase().replace(/\s/g, '');
@@ -1105,44 +1012,16 @@ const importPediatricData = async () => {
     if (['mg/kg/day', 'mg/day'].includes(basis) && (!Number.isFinite(frequency) || frequency <= 0)) {
       return { error: 'Frequency data is required for this dose basis.' };
     }
-
     let mg;
-
-    if (basis === 'mg/kg/dose') {
-      mg = dose * kg;
-    } else if (basis === 'mg/kg/day') {
-      mg = (dose * kg) / frequency;
-    } else if (basis === 'mg/dose') {
-      mg = dose;
-    } else if (basis === 'mg/day') {
-      mg = dose / frequency;
-    } else {
-      return {
-        error: 'Unsupported dose basis. Manual clinical verification required.',
-      };
-    }
-
-    if (rule.max_single_mg !== null && mg > Number(rule.max_single_mg)) {
-      return {
-        error:
-          'Calculated dose exceeds maximum single dose. Do not use this result.',
-      };
-    }
-
-    if (
-      rule.max_daily_mg !== null &&
-      mg * frequency > Number(rule.max_daily_mg)
-    ) {
-      return {
-        error:
-          'Calculated dose exceeds maximum daily dose. Do not use this result.',
-      };
-    }
-
-    const volume = rule.concentration_mg_per_ml
-      ? mg / Number(rule.concentration_mg_per_ml)
-      : null;
-
+    if (basis === 'mg/kg/dose') mg = dose * kg;
+    else if (basis === 'mg/kg/day') mg = (dose * kg) / frequency;
+    else if (basis === 'mg/dose') mg = dose;
+    else if (basis === 'mg/day') mg = dose / frequency;
+    else return { error: 'Unsupported dose basis. Manual clinical verification required.' };
+    if (rule.max_single_mg != null && mg > Number(rule.max_single_mg)) return { error: 'Calculated dose exceeds maximum single dose. Do not use this result.' };
+    if (rule.max_daily_mg != null && frequency != null && mg * frequency > Number(rule.max_daily_mg)) return { error: 'Calculated dose exceeds maximum daily dose. Do not use this result.' };
+    const concentration = Number(rule.concentration_mg_per_ml);
+    const volume = Number.isFinite(concentration) && concentration > 0 ? mg / concentration : null;
     return { mg, volume };
   }
 
@@ -1170,15 +1049,7 @@ const importPediatricData = async () => {
     return false;
   });
   const selectedRules = selectedMedicine
-    ? rules.filter((r) => {
-        if (String(r.medicine_id) !== String(selectedMedicine.id)) return false;
-        if (age === '') return r.age_min_days == null && r.age_max_days == null;
-        const ageDays = Number(age);
-        return (
-          (r.age_min_days == null || ageDays >= Number(r.age_min_days)) &&
-          (r.age_max_days == null || ageDays <= Number(r.age_max_days))
-        );
-      })
+    ? rules.filter((r) => String(r.medicine_id) === String(selectedMedicine.id))
     : [];
 
   return (
@@ -1229,25 +1100,7 @@ const importPediatricData = async () => {
 
             <h3>Patient Information</h3>
 
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <input
-                style={styles.input}
-                type="number"
-                min="0"
-                placeholder="Years"
-                value={pediAgeYears}
-                onChange={(e) => setPediAgeYears(e.target.value)}
-              />
-              <input
-                style={styles.input}
-                type="number"
-                min="0"
-                max="11"
-                placeholder="Months"
-                value={pediAgeMonths}
-                onChange={(e) => setPediAgeMonths(e.target.value)}
-              />
-            </div>
+            
 
             <input
               style={styles.input}
@@ -1259,31 +1112,12 @@ const importPediatricData = async () => {
             <button
               style={styles.button}
               onClick={() => {
-                const hasAge = pediAgeYears !== '' || pediAgeMonths !== '';
-
-                const years = Number(pediAgeYears || 0);
-                const months = Number(pediAgeMonths || 0);
-
-                if (
-                  (hasAge && (years < 0 || months < 0 || months > 11)) ||
-                  (!hasAge && (pediAgeYears !== '' || pediAgeMonths !== ''))
-                ) {
-                  setPediResult({ error: 'Enter valid age.' });
-                  return;
-                }
-
-                const ageInDays = hasAge
-                  ? Math.round(years * 365.25 + months * 30.4375)
-                  : null;
-
                 const result = calculatePediInjectableDose(
                   pediMedicine,
-                  ageInDays,
                   pediWeight,
                   rules,
                   isAdmin
                 );
-
                 setPediResult(result);
               }}
             >
@@ -1319,7 +1153,9 @@ const importPediatricData = async () => {
                     )}
                     <p>
                       Frequency:{' '}
-                      {Number(pediResult.rule.frequency_per_day) === 1
+                      {pediResult.rule.frequency_per_day == null
+                        ? 'Not specified'
+                        : Number(pediResult.rule.frequency_per_day) === 1
                         ? 'OD (Once daily)'
                         : Number(pediResult.rule.frequency_per_day) === 2
                         ? 'BD (Twice daily)'
@@ -1472,39 +1308,6 @@ const importPediatricData = async () => {
               {selectedMedicine.formulation} | {selectedMedicine.strength}
             </p>
 
-            <label>Patient Age</label>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <input
-                style={styles.input}
-                type="number"
-                min="0"
-                value={ageYears}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setAgeYears(value);
-                  const years = Number(value || 0);
-                  const months = Number(ageMonths || 0);
-                  setAge(value === '' && ageMonths === '' ? '' : String(Math.round(years * 365.25 + months * 30.4375)));
-                }}
-                placeholder="Years"
-              />
-              <input
-                style={styles.input}
-                type="number"
-                min="0"
-                max="11"
-                value={ageMonths}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setAgeMonths(value);
-                  const years = Number(ageYears || 0);
-                  const months = Number(value || 0);
-                  setAge(ageYears === '' && value === '' ? '' : String(Math.round(years * 365.25 + months * 30.4375)));
-                }}
-                placeholder="Months"
-              />
-            </div>
-
             <label>Patient weight (kg)</label>
             <input
               style={styles.input}
@@ -1519,7 +1322,7 @@ const importPediatricData = async () => {
             <h3>Verified Dose Rules</h3>
 
             {selectedRules.length === 0 && (
-              <p>No verified rule found for this age.</p>
+              <p>No verified dose rule found for this medicine.</p>
             )}
 
             {selectedRules.map((r) => {
@@ -1897,28 +1700,6 @@ const importPediatricData = async () => {
                 style={styles.input}
                 type="number"
                 min="0"
-                placeholder="Minimum age in days (Optional)"
-                value={ruleForm.age_min_days}
-                onChange={(e) =>
-                  setRuleForm({ ...ruleForm, age_min_days: e.target.value })
-                }
-              />
-
-              <input
-                style={styles.input}
-                type="number"
-                min="0"
-                placeholder="Maximum age in days (Optional)"
-                value={ruleForm.age_max_days}
-                onChange={(e) =>
-                  setRuleForm({ ...ruleForm, age_max_days: e.target.value })
-                }
-              />
-
-              <input
-                style={styles.input}
-                type="number"
-                min="0"
                 step="any"
                 placeholder="Dose value"
                 required
@@ -1946,7 +1727,6 @@ const importPediatricData = async () => {
                 type="number"
                 min="1"
                 placeholder="Frequency per day"
-                required
                 value={ruleForm.frequency_per_day}
                 onChange={(e) =>
                   setRuleForm({
