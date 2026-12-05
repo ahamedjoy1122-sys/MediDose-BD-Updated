@@ -212,202 +212,6 @@ function App() {
 
   const [medicineForm, setMedicineForm] = useState(emptyMedicine);
   const [ruleForm, setRuleForm] = useState(emptyRule);
-  const [wizardStep, setWizardStep] = useState(1);
-  const [wizardMedicineId, setWizardMedicineId] = useState(null);
-  const [wizardMedicineForm, setWizardMedicineForm] = useState(emptyMedicine);
-  const [wizardRuleForm, setWizardRuleForm] = useState(emptyRule);
-  const [wizardRuleId, setWizardRuleId] = useState(null);
-  const saveWizardMedicine = async () => {
-    const payload = {
-      ...wizardMedicineForm,
-      brand_names: wizardMedicineForm.brand_names
-        .split(',')
-        .map((name) => name.trim())
-        .filter(Boolean),
-      published: false,
-    };
-    let result;
-
-    if (wizardMedicineId) {
-      result = await supabase
-        .from('medicines')
-        .update(payload)
-        .eq('id', wizardMedicineId)
-        .select()
-        .single();
-    } else {
-      result = await supabase
-        .from('medicines')
-        .insert([payload])
-        .select()
-        .single();
-    }
-
-    if (result.error) {
-      alert(result.error.message);
-      return;
-    }
-
-    setWizardMedicineId(result.data.id);
-    setWizardStep(2);
-  };
-  const saveWizardRule = async () => {
-    if (!wizardMedicineId) {
-      alert('Please save medicine first');
-      return;
-    }
-
-    const payload = {
-      ...wizardRuleForm,
-      medicine_id: wizardMedicineId,
-      review_status: 'needs_review',
-
-      age_min_days:
-        wizardRuleForm.age_min_days === ''
-          ? null
-          : Number(wizardRuleForm.age_min_days),
-
-      age_max_days:
-        wizardRuleForm.age_max_days === ''
-          ? null
-          : Number(wizardRuleForm.age_max_days),
-
-      dose_value: Number(wizardRuleForm.dose_value),
-
-      frequency_per_day: Number(wizardRuleForm.frequency_per_day),
-
-      max_single_mg:
-        wizardRuleForm.max_single_mg === ''
-          ? null
-          : Number(wizardRuleForm.max_single_mg),
-      max_daily_mg:
-        wizardRuleForm.max_daily_mg === ''
-          ? null
-          : Number(wizardRuleForm.max_daily_mg),
-
-      concentration_mg_per_ml:
-        wizardRuleForm.concentration_mg_per_ml === ''
-          ? null
-          : Number(wizardRuleForm.concentration_mg_per_ml),
-    };
-
-    let result;
-
-    if (wizardRuleId) {
-      result = await supabase
-        .from('dose_rules')
-        .update(payload)
-        .eq('id', wizardRuleId)
-        .select()
-        .single();
-    } else {
-      result = await supabase
-        .from('dose_rules')
-        .insert([payload])
-        .select()
-        .single();
-    }
-
-    if (result.error) {
-      alert(result.error.message);
-      return;
-    }
-
-    setWizardRuleId(result.data.id);
-    setWizardStep(3);
-  };
-
-  const verifyWizardRule = async () => {
-    if (!wizardRuleId) {
-      alert('Dose rule not found');
-      return;
-    }
-
-    if (
-      !wizardRuleForm.dose_category ||
-      !wizardRuleForm.dose_basis ||
-      !wizardRuleForm.route.trim() ||
-      Number(wizardRuleForm.dose_value) <= 0 ||
-      Number(wizardRuleForm.frequency_per_day) <= 0
-    ) {
-      alert('Please complete all required dose information correctly');
-      return;
-    }
-
-    const ageMin = wizardRuleForm.age_min_days;
-    const ageMax = wizardRuleForm.age_max_days;
-
-    if (
-      (ageMin !== '' && ageMax === '') ||
-      (ageMin === '' && ageMax !== '') ||
-      (ageMin !== '' &&
-        ageMax !== '' &&
-        (Number(ageMin) < 0 || Number(ageMax) < Number(ageMin)))
-    ) {
-      alert('Please check the minimum and maximum age');
-      return;
-    }
-
-    if (
-      (wizardRuleForm.max_single_mg !== '' &&
-        Number(wizardRuleForm.max_single_mg) <= 0) ||
-      (wizardRuleForm.max_daily_mg !== '' &&
-        Number(wizardRuleForm.max_daily_mg) <= 0) ||
-      (wizardRuleForm.concentration_mg_per_ml !== '' &&
-        Number(wizardRuleForm.concentration_mg_per_ml) <= 0)
-    ) {
-      alert('Maximum dose and concentration must be positive numbers');
-      return;
-    }
-
-    const { error } = await supabase
-      .from('dose_rules')
-      .update({ review_status: 'verified' })
-      .eq('id', wizardRuleId);
-
-    if (error) {
-      alert(error.message);
-      return;
-    }
-
-    setWizardStep(4);
-  };
-
-  const publishWizardMedicine = async () => {
-    if (!wizardMedicineId || !wizardRuleId) {
-      alert('Medicine or Dose Rule not found');
-      return;
-    }
-
-    const { data: rule, error: ruleError } = await supabase
-      .from('dose_rules')
-      .select('review_status')
-      .eq('id', wizardRuleId)
-      .single();
-
-    if (ruleError) {
-      alert(ruleError.message);
-      return;
-    }
-
-    if (rule.review_status !== 'verified') {
-      alert('Please verify the Dose Rule first');
-      return;
-    }
-
-    const { error } = await supabase
-      .from('medicines')
-      .update({ published: true })
-      .eq('id', wizardMedicineId);
-
-    if (error) {
-      alert(error.message);
-      return;
-    }
-
-    alert('Medicine published successfully!');
-    setWizardStep(5);
-  };
   const [editingMedicine, setEditingMedicine] = useState(null);
   const [editingRule, setEditingRule] = useState(null);
   const [importRows, setImportRows] = useState([]);
@@ -781,7 +585,7 @@ const importPediatricData = async () => {
         .filter(Boolean),
       formulation: medicineForm.formulation.trim(),
       strength: medicineForm.strength.trim(),
-      published: medicineForm.published,
+      published: false,
     };
 
     const result = editingMedicine
@@ -919,230 +723,304 @@ const importPediatricData = async () => {
     setMessage('Pediatric record updated successfully.');
     await loadAdminData();
   }
-  async function deletePediatricProtocol(id) {
+  async function deletePediatricProtocol(item) {
     if (!isAdmin) return;
+    if (!window.confirm('Delete this record and its linked calculator dose rule?')) return;
 
-    const confirmed = window.confirm(
-      'Are you sure you want to delete this record?'
-    );
+    try {
+      const calculator = item.details?.calculator || {};
+      if (calculator.dose_rule_id) {
+        const { error } = await supabase.from('dose_rules')
+          .delete().eq('id', calculator.dose_rule_id);
+        if (error) throw error;
+      }
 
-    if (!confirmed) return;
+      if (calculator.medicine_id && calculator.created_medicine) {
+        const { data: remainingRules, error: checkError } = await supabase
+          .from('dose_rules').select('id').eq('medicine_id', calculator.medicine_id);
+        if (checkError) throw checkError;
+        if (!remainingRules || remainingRules.length === 0) {
+          const { error } = await supabase.from('medicines')
+            .delete().eq('id', calculator.medicine_id);
+          if (error) throw error;
+        }
+      }
 
-    const { error } = await supabase
-      .from('pediatric_protocols')
-      .delete()
-      .eq('id', id);
+      const { error } = await supabase.from('pediatric_protocols')
+        .delete().eq('id', item.id);
+      if (error) throw error;
 
-    if (error) {
-      setMessage(error.message);
-      return;
+      setMessage('Record and linked calculator rule deleted.');
+      await loadAdminData();
+    } catch (error) {
+      setMessage('Delete failed: ' + error.message);
     }
-
-    setMessage('Record deleted successfully.');
-    await loadAdminData();
   }
   
 
-async function addProtocolToCalculator(item) {
-  if (!isAdmin) return;
-
-  if (!item.name || !item.name.trim()) {
-    alert('Medicine name is missing. Please edit this record first.');
-    return;
-  }
-
-  const dose = prompt('Enter verified numeric dose value:');
-  if (dose === null || !dose.trim()) return;
-
-  const basis = prompt(
-    'Dose basis: mg/kg/dose, mg/kg/day, mg/dose, mg/day',
-    'mg/kg/dose'
-  );
-  if (basis === null) return;
-
-  const frequency = prompt(
-    'Frequency per day: OD=1, BD=2, TDS=3, QDS=4'
-  );
-  if (frequency === null || !frequency.trim()) return;
-
-  const route = prompt('Route (IV, IM, Oral etc.):', item.route || '');
-  if (route === null || !route.trim()) return;
-
-  const minAge = prompt('Minimum age in days (blank if not specified):', '');
-  if (minAge === null) return;
-
-  const maxAge = prompt('Maximum age in days (blank if not specified):', '');
-  if (maxAge === null) return;
-
-  const concentration = prompt(
-    'Concentration in mg/mL (blank if not applicable):',
-    ''
-  );
-  if (concentration === null) return;
-
-  const doseValue = Number(dose);
-  const frequencyValue = Number(frequency);
-
-  if (
-    !Number.isFinite(doseValue) || doseValue <= 0 ||
-    !['mg/kg/dose', 'mg/kg/day', 'mg/dose', 'mg/day'].includes(basis) ||
-    !Number.isInteger(frequencyValue) || frequencyValue <= 0 ||
-    (minAge.trim() !== '' &&
-      (!Number.isFinite(Number(minAge)) || Number(minAge) < 0)) ||
-    (maxAge.trim() !== '' &&
-      (!Number.isFinite(Number(maxAge)) || Number(maxAge) < 0)) ||
-    (minAge.trim() !== '' && maxAge.trim() !== '' &&
-      Number(maxAge) < Number(minAge)) ||
-    (concentration.trim() !== '' &&
-      (!Number.isFinite(Number(concentration)) || Number(concentration) <= 0))
-  ) {
-    alert('Invalid dose information. Please check the values.');
-    return;
-  }
-
-  const formulation = item.medicine_form || item.category || '';
-
-  try {
-    const { data: medicine, error } = await supabase
-      .from('medicines')
-      .select('*')
-      .eq('generic_name', item.name.trim())
-      .eq('formulation', formulation)
-      .maybeSingle();
-
-    if (error) throw error;
-
-    let medicineRecord = medicine;
-
-    if (!medicineRecord) {
-      const { data, error: medicineError } = await supabase
-        .from('medicines')
-        .insert([{
-          generic_name: item.name.trim(),
-          brand_names: String(item.brand_names || '')
-            .split(',')
-            .map(x => x.trim())
-            .filter(Boolean),
-          formulation,
-          strength: item.strength || '',
-          published: false
-        }])
-        .select()
-        .single();
-
-      if (medicineError) throw medicineError;
-      medicineRecord = data;
-    }
-
-    let duplicateQuery = supabase
-      .from('dose_rules')
-      .select('id')
-      .eq('medicine_id', medicineRecord.id)
-      .eq('dose_category', item.dose_category || 'pediatric')
-      .eq('dose_value', doseValue)
-      .eq('dose_basis', basis)
-      .eq('frequency_per_day', frequencyValue)
-      .eq('route', route.trim());
-
-    duplicateQuery = minAge.trim() === ''
-      ? duplicateQuery.is('age_min_days', null)
-      : duplicateQuery.eq('age_min_days', Number(minAge));
-
-    duplicateQuery = maxAge.trim() === ''
-      ? duplicateQuery.is('age_max_days', null)
-      : duplicateQuery.eq('age_max_days', Number(maxAge));
-
-    const { data: existingRules, error: duplicateError } =
-      await duplicateQuery;
-
-    if (duplicateError) throw duplicateError;
-
-    if (existingRules && existingRules.length > 0) {
-      alert('This Dose Rule already exists. No duplicate was created.');
-      return;
-    }
-
-    const { error: ruleError } = await supabase
-      .from('dose_rules')
-      .insert([{
-        dose_category: item.dose_category || 'pediatric',
-        medicine_id: medicineRecord.id,
-        indication: '',
-        age_min_days: minAge.trim() === '' ? null : Number(minAge),
-        age_max_days: maxAge.trim() === '' ? null : Number(maxAge),
-        dose_value: doseValue,
-        dose_basis: basis,
-        frequency_per_day: frequencyValue,
-        concentration_mg_per_ml:
-          concentration.trim() === '' ? null : Number(concentration),
-        route: route.trim(),
-        duration: '',
-        review_status: 'needs_review'
-      }]);
-
-    if (ruleError) throw ruleError;
-
-    alert('Dose Rule saved as Needs Review. Verify before publishing.');
-    await loadAdminData();
-  } catch (error) {
-    alert('Error: ' + error.message);
-  }
-}
-
-
-  function editPediatricProtocol(item) {
+  async function editPediatricProtocol(item) {
+    const current = item.details?.calculator || {};
     const name = prompt('Medicine Name:', item.name || '');
     if (name === null) return;
-
     const category = prompt('Category:', item.category || '');
     if (category === null) return;
-
-    const doseCategory = prompt(
-      'Dose Category (pediatric/neonatal/adult):',
-      item.dose_category || 'pediatric'
-    );
+    const doseCategory = prompt('Dose Category (pediatric/neonatal/adult):', item.dose_category || 'pediatric');
     if (doseCategory === null) return;
-
-    const medicineForm = prompt('Medicine Form:', item.medicine_form || '');
+    const medicineForm = prompt('Medicine Form / Formulation:', item.medicine_form || '');
     if (medicineForm === null) return;
-    const brandNames = prompt(
-      'Brand Names (comma separated):',
-      item.brand_names || ''
-    );
+    const brandNames = prompt('Brand Names (comma separated):', item.brand_names || '');
     if (brandNames === null) return;
-
-    const searchTerms = prompt(
-      'Alternative Names / Synonyms (comma separated):',
-      item.search_terms || ''
-    );
+    const searchTerms = prompt('Alternative Names / Synonyms (comma separated):', item.search_terms || '');
     if (searchTerms === null) return;
     const strength = prompt('Strength:', item.strength || '');
     if (strength === null) return;
-
-    const dose = prompt('Dose:', item.dose_text || '');
+    const dose = prompt('Dose description (display text):', item.dose_text || '');
     if (dose === null) return;
-
-    const frequency = prompt('Frequency:', item.frequency || '');
+    const doseValue = prompt('Numeric dose value (required for calculator):', current.dose_value ?? '');
+    if (doseValue === null) return;
+    const doseBasis = prompt('Dose basis (mg/kg/dose, mg/kg/day, mg/dose, mg/day):', current.dose_basis || 'mg/kg/dose');
+    if (doseBasis === null) return;
+    const frequency = prompt('Frequency per day (OD=1, BD=2, TDS=3, QDS=4):', current.frequency_per_day ?? '');
     if (frequency === null) return;
-
-    const route = prompt('Route:', item.route || '');
+    const minAge = prompt('Minimum age in days (blank if not specified):', current.age_min_days ?? '');
+    if (minAge === null) return;
+    const maxAge = prompt('Maximum age in days (blank if not specified):', current.age_max_days ?? '');
+    if (maxAge === null) return;
+    const maxSingle = prompt('Maximum single dose in mg (optional):', current.max_single_mg ?? '');
+    if (maxSingle === null) return;
+    const maxDaily = prompt('Maximum daily dose in mg (optional):', current.max_daily_mg ?? '');
+    if (maxDaily === null) return;
+    const concentration = prompt('Concentration in mg/mL (optional):', current.concentration_mg_per_ml ?? '');
+    if (concentration === null) return;
+    const route = prompt('Route:', item.route || current.route || '');
     if (route === null) return;
+    const frequencyText = prompt('Frequency display (e.g. BD, TDS):', item.frequency || '');
+    if (frequencyText === null) return;
+    const indication = prompt('Indication (optional):', current.indication || '');
+    if (indication === null) return;
+    const duration = prompt('Duration (optional):', current.duration || '');
+    if (duration === null) return;
+
+    const numericOrNull = (value) => value.trim() === '' ? null : Number(value);
+    const calculator = {
+      ...current,
+      dose_value: numericOrNull(doseValue),
+      dose_basis: doseBasis.trim().toLowerCase(),
+      frequency_per_day: numericOrNull(frequency),
+      age_min_days: numericOrNull(minAge),
+      age_max_days: numericOrNull(maxAge),
+      max_single_mg: numericOrNull(maxSingle),
+      max_daily_mg: numericOrNull(maxDaily),
+      concentration_mg_per_ml: numericOrNull(concentration),
+      route: route.trim(),
+      indication: indication.trim(),
+      duration: duration.trim(),
+    };
+    const validBases = ['mg/kg/dose', 'mg/kg/day', 'mg/dose', 'mg/day'];
+    if (
+      !Number.isFinite(calculator.dose_value) || calculator.dose_value <= 0 ||
+      !validBases.includes(calculator.dose_basis) ||
+      !Number.isInteger(calculator.frequency_per_day) || calculator.frequency_per_day <= 0 ||
+      !calculator.route ||
+      (calculator.age_min_days !== null && (!Number.isFinite(calculator.age_min_days) || calculator.age_min_days < 0)) ||
+      (calculator.age_max_days !== null && (!Number.isFinite(calculator.age_max_days) || calculator.age_max_days < 0)) ||
+      (calculator.age_min_days !== null && calculator.age_max_days !== null && calculator.age_max_days < calculator.age_min_days) ||
+      [calculator.max_single_mg, calculator.max_daily_mg, calculator.concentration_mg_per_ml]
+        .some((value) => value !== null && (!Number.isFinite(value) || value <= 0))
+    ) {
+      alert('Dose information is incomplete or invalid. Please edit the record again.');
+      return;
+    }
+
+    try {
+      if (current.dose_rule_id) {
+        const { error } = await supabase.from('dose_rules')
+          .update({ review_status: 'needs_review' }).eq('id', current.dose_rule_id);
+        if (error) throw error;
+      }
+      if (current.medicine_id) {
+        let otherVerifiedQuery = supabase.from('dose_rules').select('id')
+          .eq('medicine_id', current.medicine_id).eq('review_status', 'verified');
+        if (current.dose_rule_id) otherVerifiedQuery = otherVerifiedQuery.neq('id', current.dose_rule_id);
+        const { data: otherVerified, error } = await otherVerifiedQuery;
+        if (error) throw error;
+        if (!otherVerified || otherVerified.length === 0) {
+          const { error: unpublishError } = await supabase.from('medicines')
+            .update({ published: false }).eq('id', current.medicine_id);
+          if (unpublishError) throw unpublishError;
+        }
+      }
+    } catch (error) {
+      setMessage('Could not reset previous calculator publication: ' + error.message);
+      return;
+    }
 
     updatePediatricProtocol(item.id, {
       name: name.trim(),
-      category: category.trim(),
+      category: category.trim().toLowerCase(),
       dose_category: doseCategory.trim().toLowerCase(),
       medicine_form: medicineForm.trim().toLowerCase(),
       strength: strength.trim(),
       brand_names: brandNames.trim(),
       search_terms: searchTerms.trim(),
       dose_text: dose.trim(),
-      frequency: frequency.trim(),
+      frequency: frequencyText.trim(),
       route: route.trim(),
+      details: {
+        ...(item.details && typeof item.details === 'object' ? item.details : {}),
+        calculator,
+      },
       review_status: 'pending',
       published: false,
     });
   }
+
+  async function verifyPediatricProtocol(item) {
+    if (!isAdmin) return;
+    const calculator = item.details?.calculator;
+    if (!calculator || !Number.isFinite(Number(calculator.dose_value)) ||
+        Number(calculator.dose_value) <= 0 || !calculator.dose_basis ||
+        !Number.isInteger(Number(calculator.frequency_per_day)) ||
+        Number(calculator.frequency_per_day) <= 0 || !calculator.route) {
+      alert('Please Edit this record first and enter complete numeric dose information.');
+      return;
+    }
+
+    try {
+      const formulation = item.medicine_form || item.category || '';
+      let medicineRecord = null;
+      if (calculator.medicine_id) {
+        const { data, error } = await supabase.from('medicines')
+          .select('*').eq('id', calculator.medicine_id).maybeSingle();
+        if (error) throw error;
+        medicineRecord = data;
+      }
+      if (!medicineRecord) {
+        const { data, error } = await supabase.from('medicines').select('*')
+          .eq('generic_name', item.name.trim()).eq('formulation', formulation).maybeSingle();
+        if (error) throw error;
+        medicineRecord = data;
+      }
+
+      const medicinePayload = {
+        generic_name: item.name.trim(),
+        brand_names: String(item.brand_names || '').split(',').map((x) => x.trim()).filter(Boolean),
+        formulation,
+        strength: item.strength || '',
+        published: false,
+      };
+      let medicineId = medicineRecord?.id;
+      let createdMedicine = calculator.created_medicine || false;
+      if (medicineId) {
+        const { error } = await supabase.from('medicines').update(medicinePayload).eq('id', medicineId);
+        if (error) throw error;
+      } else {
+        const { data, error } = await supabase.from('medicines').insert([medicinePayload]).select().single();
+        if (error) throw error;
+        medicineId = data.id;
+        createdMedicine = true;
+      }
+
+      const rulePayload = {
+        dose_category: item.dose_category || 'pediatric',
+        medicine_id: medicineId,
+        indication: calculator.indication || '',
+        age_min_days: calculator.age_min_days ?? null,
+        age_max_days: calculator.age_max_days ?? null,
+        dose_value: Number(calculator.dose_value),
+        dose_basis: calculator.dose_basis,
+        frequency_per_day: Number(calculator.frequency_per_day),
+        max_single_mg: calculator.max_single_mg ?? null,
+        max_daily_mg: calculator.max_daily_mg ?? null,
+        concentration_mg_per_ml: calculator.concentration_mg_per_ml ?? null,
+        duration: calculator.duration || '',
+        route: calculator.route,
+        review_status: 'verified',
+      };
+      let ruleId = calculator.dose_rule_id;
+      if (ruleId) {
+        const { error } = await supabase.from('dose_rules').update(rulePayload).eq('id', ruleId);
+        if (error) throw error;
+      } else {
+        const { data, error } = await supabase.from('dose_rules').insert([rulePayload]).select().single();
+        if (error) throw error;
+        ruleId = data.id;
+      }
+
+      const updatedDetails = {
+        ...(item.details && typeof item.details === 'object' ? item.details : {}),
+        calculator: { ...calculator, medicine_id: medicineId, dose_rule_id: ruleId, created_medicine: createdMedicine },
+      };
+      const { error: protocolError } = await supabase.from('pediatric_protocols')
+        .update({ details: updatedDetails, review_status: 'verified', published: false }).eq('id', item.id);
+      if (protocolError) throw protocolError;
+
+      setMessage('Verified. Now Publish to make it available in the calculator.');
+      await loadAdminData();
+    } catch (error) {
+      setMessage('Verification failed: ' + error.message);
+    }
+  }
+
+  async function publishPediatricProtocol(item) {
+    if (!isAdmin) return;
+    const calculator = item.details?.calculator;
+    if (item.review_status !== 'verified' || !calculator?.medicine_id || !calculator?.dose_rule_id) {
+      alert('Verify this record first.');
+      return;
+    }
+    try {
+      const { data: rule, error: ruleError } = await supabase.from('dose_rules')
+        .select('review_status').eq('id', calculator.dose_rule_id).single();
+      if (ruleError) throw ruleError;
+      if (rule.review_status !== 'verified') {
+        alert('The linked dose rule is not verified.');
+        return;
+      }
+      const { error: medicineError } = await supabase.from('medicines')
+        .update({ published: true }).eq('id', calculator.medicine_id);
+      if (medicineError) throw medicineError;
+      const { error: protocolError } = await supabase.from('pediatric_protocols')
+        .update({ published: true }).eq('id', item.id);
+      if (protocolError) throw protocolError;
+      setMessage('Published. This medicine is now available in the calculator.');
+      await loadAdminData();
+    } catch (error) {
+      setMessage('Publish failed: ' + error.message);
+    }
+  }
+
+  async function rejectPediatricProtocol(item) {
+    if (!isAdmin) return;
+    if (!window.confirm('Reject this drug record? It will not appear in the calculator.')) return;
+    try {
+      const calculator = item.details?.calculator || {};
+      if (calculator.dose_rule_id) {
+        const { error } = await supabase.from('dose_rules')
+          .update({ review_status: 'needs_review' }).eq('id', calculator.dose_rule_id);
+        if (error) throw error;
+      }
+      if (calculator.medicine_id) {
+        const { data: otherVerified, error: checkError } = await supabase
+          .from('dose_rules').select('id')
+          .eq('medicine_id', calculator.medicine_id).eq('review_status', 'verified');
+        if (checkError) throw checkError;
+        if (!otherVerified || otherVerified.length === 0) {
+          const { error } = await supabase.from('medicines')
+            .update({ published: false }).eq('id', calculator.medicine_id);
+          if (error) throw error;
+        }
+      }
+      const { error } = await supabase.from('pediatric_protocols')
+        .update({ review_status: 'rejected', published: false }).eq('id', item.id);
+      if (error) throw error;
+      setMessage('Record moved to Rejected status.');
+      await loadAdminData();
+    } catch (error) {
+      setMessage('Reject failed: ' + error.message);
+    }
+  }
+
   function editMedicine(m) {
     setEditingMedicine(m.id);
     setMedicineForm({
@@ -1177,15 +1055,20 @@ async function addProtocolToCalculator(item) {
 
   function calculateDose(rule) {
     const kg = Number(weight);
-    const ageDays = Number(age);
+    const ageDays = age === '' ? null : Number(age);
 
-    if (!weight || !age || kg <= 0 || ageDays < 0) {
-      return { error: 'Enter valid age in days and weight in kg.' };
+    if (!weight || !Number.isFinite(kg) || kg <= 0 ||
+        (ageDays !== null && (!Number.isFinite(ageDays) || ageDays < 0))) {
+      return { error: 'Enter a valid weight and, when applicable, age.' };
     }
 
+    if (ageDays === null && (rule.age_min_days != null || rule.age_max_days != null)) {
+      return { error: 'Enter patient age to use this age-specific dose rule.' };
+    }
     if (
-      ageDays < Number(rule.age_min_days) ||
-      ageDays > Number(rule.age_max_days)
+      ageDays !== null &&
+      ((rule.age_min_days != null && ageDays < Number(rule.age_min_days)) ||
+       (rule.age_max_days != null && ageDays > Number(rule.age_max_days)))
     ) {
       return { error: "Age is outside this rule's range." };
     }
@@ -1242,15 +1125,27 @@ async function addProtocolToCalculator(item) {
       .includes(search.toLowerCase());
   });
   const pediatricMedicines = medicines.filter((item) =>
-    (item.formulation || '').toLowerCase().includes('inject')
+    rules.some((rule) =>
+      String(rule.medicine_id) === String(item.id) &&
+      (rule.dose_category || '').toLowerCase() === 'pediatric' &&
+      rule.review_status === 'verified'
+    )
   );
+  const pediCategoryMedicines = pediatricMedicines.filter((item) => {
+    const form = (item.formulation || '').toLowerCase();
+    if (pediCategory === 'Pedi Injectable') return form.includes('inject');
+    if (pediCategory === 'Pedi Syrup') return form.includes('syrup');
+    if (pediCategory === 'Pedi Drops') return form.includes('drop');
+    return false;
+  });
   const selectedRules = selectedMedicine
     ? rules.filter((r) => {
+        if (String(r.medicine_id) !== String(selectedMedicine.id)) return false;
+        if (age === '') return r.age_min_days == null && r.age_max_days == null;
+        const ageDays = Number(age);
         return (
-          r.medicine_id === selectedMedicine.id &&
-          age !== '' &&
-          Number(age) >= Number(r.age_min_days) &&
-          Number(age) <= Number(r.age_max_days)
+          (r.age_min_days == null || ageDays >= Number(r.age_min_days)) &&
+          (r.age_max_days == null || ageDays <= Number(r.age_max_days))
         );
       })
     : [];
@@ -1278,9 +1173,9 @@ async function addProtocolToCalculator(item) {
             ))}
           </section>
         )}
-        {pediCategory === 'Pedi Injectable' && (
+        {['Pedi Injectable', 'Pedi Syrup', 'Pedi Drops'].includes(pediCategory) && (
           <section style={styles.panel}>
-            <h2>Pedi Injectable Dose Calculator</h2>
+            <h2>{pediCategory} Dose Calculator</h2>
 
             <button style={styles.button} onClick={() => setPediCategory('')}>
               Back
@@ -1294,11 +1189,7 @@ async function addProtocolToCalculator(item) {
               onChange={(e) => setPediMedicine(e.target.value)}
             >
               <option value="">Select Injectable Medicine</option>
-              {pediatricMedicines
-                .filter((m) =>
-                  (m.formulation || '').toLowerCase().includes('inject')
-                )
-                .map((m) => (
+              {pediCategoryMedicines.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.generic_name}
                   </option>
@@ -1378,7 +1269,7 @@ async function addProtocolToCalculator(item) {
                     <p>
                       Medicine:{' '}
                       <strong>
-                        {pediatricMedicines.find(
+                        {pediCategoryMedicines.find(
                           (m) => String(m.id) === String(pediMedicine)
                         )?.generic_name || 'Selected Medicine'}
                       </strong>
@@ -1557,7 +1448,13 @@ async function addProtocolToCalculator(item) {
                 type="number"
                 min="0"
                 value={ageYears}
-                onChange={(e) => setAgeYears(e.target.value)}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setAgeYears(value);
+                  const years = Number(value || 0);
+                  const months = Number(ageMonths || 0);
+                  setAge(value === '' && ageMonths === '' ? '' : String(Math.round(years * 365.25 + months * 30.4375)));
+                }}
                 placeholder="Years"
               />
               <input
@@ -1566,7 +1463,13 @@ async function addProtocolToCalculator(item) {
                 min="0"
                 max="11"
                 value={ageMonths}
-                onChange={(e) => setAgeMonths(e.target.value)}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setAgeMonths(value);
+                  const years = Number(ageYears || 0);
+                  const months = Number(value || 0);
+                  setAge(ageYears === '' && value === '' ? '' : String(Math.round(years * 365.25 + months * 30.4375)));
+                }}
                 placeholder="Months"
               />
             </div>
@@ -1669,344 +1572,7 @@ async function addProtocolToCalculator(item) {
         {user && isAdmin && (
           <section style={styles.panel}>
             <h2>Admin Dashboard</h2>
-            <div style={styles.panel}>
-              <h3>Medicine Wizard</h3>
-              <p>Step {wizardStep} of 5</p>
-
-              {wizardStep === 1 && (
-                <>
-                  <h4>Step 1: Medicine Information</h4>
-
-                  <input
-                    style={styles.input}
-                    placeholder="Generic Name"
-                    value={wizardMedicineForm.generic_name}
-                    onChange={(e) =>
-                      setWizardMedicineForm({
-                        ...wizardMedicineForm,
-                        generic_name: e.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    style={styles.input}
-                    placeholder="Brand Names"
-                    value={wizardMedicineForm.brand_names}
-                    onChange={(e) =>
-                      setWizardMedicineForm({
-                        ...wizardMedicineForm,
-                        brand_names: e.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    style={styles.input}
-                    placeholder="Formulation"
-                    value={wizardMedicineForm.formulation}
-                    onChange={(e) =>
-                      setWizardMedicineForm({
-                        ...wizardMedicineForm,
-                        formulation: e.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    style={styles.input}
-                    placeholder="Strength"
-                    value={wizardMedicineForm.strength}
-                    onChange={(e) =>
-                      setWizardMedicineForm({
-                        ...wizardMedicineForm,
-                        strength: e.target.value,
-                      })
-                    }
-                  />
-
-                  <button
-                    style={styles.button}
-                    type="button"
-                    onClick={saveWizardMedicine}
-                  >
-                    Save Medicine & Next
-                  </button>
-                </>
-              )}
-              {wizardStep === 2 && (
-                <>
-                  <h4>Step 2: Dose Information</h4>
-
-                  <select
-                    style={styles.input}
-                    value={wizardRuleForm.dose_category}
-                    onChange={(e) =>
-                      setWizardRuleForm({
-                        ...wizardRuleForm,
-                        dose_category: e.target.value,
-                      })
-                    }
-                  >
-                    <option value="">Select Dose Category</option>
-                    <option value="pediatric">Pediatric</option>
-                    <option value="neonatal">Neonatal</option>
-                    <option value="adult">Adult</option>
-                  </select>
-
-                  <input
-                    style={styles.input}
-                    placeholder="Dose Value"
-                    value={wizardRuleForm.dose_value}
-                    onChange={(e) =>
-                      setWizardRuleForm({
-                        ...wizardRuleForm,
-                        dose_value: e.target.value,
-                      })
-                    }
-                  />
-
-                  <select
-                    style={styles.input}
-                    value={wizardRuleForm.dose_basis}
-                    onChange={(e) =>
-                      setWizardRuleForm({
-                        ...wizardRuleForm,
-                        dose_basis: e.target.value,
-                      })
-                    }
-                  >
-                    <option value="">Select Dose Basis</option>
-                    <option value="mg/kg/dose">mg/kg/dose</option>
-                    <option value="mg/kg/day">mg/kg/day</option>
-                    <option value="mg/dose">mg/dose</option>
-                    <option value="mg/day">mg/day</option>
-                  </select>
-
-                  <input
-                    style={styles.input}
-                    placeholder="Frequency per day"
-                    type="number"
-                    value={wizardRuleForm.frequency_per_day}
-                    onChange={(e) =>
-                      setWizardRuleForm({
-                        ...wizardRuleForm,
-                        frequency_per_day: e.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    style={styles.input}
-                    type="number"
-                    placeholder="Minimum Age (Days)"
-                    value={wizardRuleForm.age_min_days}
-                    onChange={(e) =>
-                      setWizardRuleForm({
-                        ...wizardRuleForm,
-                        age_min_days: e.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    style={styles.input}
-                    type="number"
-                    placeholder="Maximum Age (Days)"
-                    value={wizardRuleForm.age_max_days}
-                    onChange={(e) =>
-                      setWizardRuleForm({
-                        ...wizardRuleForm,
-                        age_max_days: e.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    style={styles.input}
-                    type="number"
-                    placeholder="Maximum Single Dose (mg)"
-                    value={wizardRuleForm.max_single_mg}
-                    onChange={(e) =>
-                      setWizardRuleForm({
-                        ...wizardRuleForm,
-                        max_single_mg: e.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    style={styles.input}
-                    type="number"
-                    placeholder="Maximum Daily Dose (mg)"
-                    value={wizardRuleForm.max_daily_mg}
-                    onChange={(e) =>
-                      setWizardRuleForm({
-                        ...wizardRuleForm,
-                        max_daily_mg: e.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    style={styles.input}
-                    type="number"
-                    placeholder="Concentration (mg/mL)"
-                    value={wizardRuleForm.concentration_mg_per_ml}
-                    onChange={(e) =>
-                      setWizardRuleForm({
-                        ...wizardRuleForm,
-                        concentration_mg_per_ml: e.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    style={styles.input}
-                    placeholder="Route"
-                    value={wizardRuleForm.route}
-                    onChange={(e) =>
-                      setWizardRuleForm({
-                        ...wizardRuleForm,
-                        route: e.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    style={styles.input}
-                    placeholder="Duration"
-                    value={wizardRuleForm.duration}
-                    onChange={(e) =>
-                      setWizardRuleForm({
-                        ...wizardRuleForm,
-                        duration: e.target.value,
-                      })
-                    }
-                  />
-
-                  <button
-                    style={styles.button}
-                    type="button"
-                    onClick={saveWizardRule}
-                  >
-                    Save Dose Rule & Next
-                  </button>
-                </>
-              )}
-              {wizardStep === 3 && (
-                <>
-                  <h4>Step 3: Review Medicine & Dose</h4>
-
-                  <p>
-                    <strong>Generic Name:</strong>{' '}
-                    {wizardMedicineForm.generic_name}
-                  </p>
-                  <p>
-                    <strong>Brand Names:</strong>{' '}
-                    {wizardMedicineForm.brand_names}
-                  </p>
-                  <p>
-                    <strong>Formulation:</strong>{' '}
-                    {wizardMedicineForm.formulation}
-                  </p>
-                  <p>
-                    <strong>Strength:</strong> {wizardMedicineForm.strength}
-                  </p>
-
-                  <hr />
-
-                  <p>
-                    <strong>Dose Category:</strong>{' '}
-                    {wizardRuleForm.dose_category}
-                  </p>
-                  <p>
-                    <strong>Dose Value:</strong> {wizardRuleForm.dose_value}
-                  </p>
-                  <p>
-                    <strong>Dose Basis:</strong> {wizardRuleForm.dose_basis}
-                  </p>
-                  <p>
-                    <strong>Frequency:</strong>{' '}
-                    {wizardRuleForm.frequency_per_day}
-                  </p>
-
-                  <p>
-                    <strong>Minimum Age (Days):</strong>{' '}
-                    {wizardRuleForm.age_min_days}
-                  </p>
-                  <p>
-                    <strong>Maximum Age (Days):</strong>{' '}
-                    {wizardRuleForm.age_max_days}
-                  </p>
-                  <p>
-                    <strong>Maximum Single Dose (mg):</strong>{' '}
-                    {wizardRuleForm.max_single_mg}
-                  </p>
-                  <p>
-                    <strong>Maximum Daily Dose (mg):</strong>{' '}
-                    {wizardRuleForm.max_daily_mg}
-                  </p>
-                  <p>
-                    <strong>Concentration (mg/mL):</strong>{' '}
-                    {wizardRuleForm.concentration_mg_per_ml}
-                  </p>
-
-                  <p>
-                    <strong>Route:</strong> {wizardRuleForm.route}
-                  </p>
-                  <p>
-                    <strong>Duration:</strong> {wizardRuleForm.duration}
-                  </p>
-
-                  <button
-                    style={styles.button}
-                    type="button"
-                    onClick={verifyWizardRule}
-                  >
-                    Verify Dose Rule
-                  </button>
-                </>
-              )}
-              {wizardStep === 4 && (
-                <>
-                  <h4>Step 4: Dose Rule Verified</h4>
-
-                  <p>Dose Rule has been successfully verified.</p>
-                  <p>Medicine: {wizardMedicineForm.generic_name}</p>
-
-                  <button
-                    style={styles.button}
-                    type="button"
-                    onClick={publishWizardMedicine}
-                  >
-                    Publish Medicine
-                  </button>
-                </>
-              )}
-              {wizardStep === 5 && (
-                <>
-                  <h4>Medicine Published Successfully!</h4>
-
-                  <p>{wizardMedicineForm.generic_name} is now published.</p>
-
-                  <button
-                    style={styles.button}
-                    type="button"
-                    onClick={() => {
-                      setWizardStep(1);
-                      setWizardMedicineId(null);
-                      setWizardRuleId(null);
-                      setWizardMedicineForm(emptyMedicine);
-                      setWizardRuleForm(emptyRule);
-                    }}
-                  >
-                    Add Another Medicine
-                  </button>
-                </>
-              )}
-            </div>
-            <h3>{editingMedicine ? 'Edit Medicine' : 'Add Medicine'}</h3>
+                        <h3>{editingMedicine ? 'Edit Medicine' : 'Add Medicine'}</h3>
 
             <form onSubmit={saveMedicine}>
               <input
@@ -2057,22 +1623,6 @@ async function addProtocolToCalculator(item) {
                   })
                 }
               />
-
-              <label>
-                <input
-                  type="checkbox"
-                  checked={medicineForm.published}
-                  onChange={(e) =>
-                    setMedicineForm({
-                      ...medicineForm,
-                      published: e.target.checked,
-                    })
-                  }
-                />
-                Publish medicine
-              </label>
-
-              <br />
 
               <button style={styles.button} type="submit">
                 Save Medicine
@@ -2196,19 +1746,7 @@ async function addProtocolToCalculator(item) {
           <button
             style={styles.button}
             type="button"
-            onClick={() => addProtocolToCalculator(item)}
-          >
-            Add to Calculator
-          </button>
-
-          <button
-            style={styles.button}
-            type="button"
-            onClick={() =>
-              updatePediatricProtocol(item.id, {
-                review_status: 'verified',
-              })
-            }
+            onClick={() => verifyPediatricProtocol(item)}
           >
             Verify
           </button>
@@ -2216,28 +1754,48 @@ async function addProtocolToCalculator(item) {
           <button
             style={styles.button}
             type="button"
-            onClick={() => deletePediatricProtocol(item.id)}
+            onClick={() => publishPediatricProtocol(item)}
+            disabled={item.review_status !== 'verified'}
           >
-            Delete
+            Publish
           </button>
 
           <button
             style={styles.button}
             type="button"
-            onClick={() =>
-              updatePediatricProtocol(item.id, {
-                published: true,
-              })
-            }
-            disabled={item.review_status !== 'verified'}
+            onClick={() => rejectPediatricProtocol(item)}
           >
-            Publish
+            Reject
+          </button>
+
+          <button
+            style={styles.button}
+            type="button"
+            onClick={() => deletePediatricProtocol(item)}
+          >
+            Delete
           </button>
         </div>
       ))}
     </div>
   );
 })}
+
+            <h3>Rejected List</h3>
+            {pediatricProtocols.filter((item) => item.review_status === 'rejected').map((item) => (
+              <div key={`rejected-${item.id}`} style={styles.item}>
+                <strong>{item.name || 'Name not available'}</strong>
+                <p>Rejected record</p>
+                <button
+                  style={styles.button}
+                  type="button"
+                  onClick={() => updatePediatricProtocol(item.id, { review_status: 'pending', published: false })}
+                >
+                  Restore to Pending
+                </button>
+              </div>
+            ))}
+
             <h3>Medicine List</h3>
 
             {medicines.map((m) => (
@@ -2438,20 +1996,6 @@ async function addProtocolToCalculator(item) {
                   setRuleForm({ ...ruleForm, reference: e.target.value })
                 }
               />
-
-              <select
-                style={styles.input}
-                value={ruleForm.review_status}
-                onChange={(e) =>
-                  setRuleForm({
-                    ...ruleForm,
-                    review_status: e.target.value,
-                  })
-                }
-              >
-                <option value="needs_review">Pending review</option>
-                <option value="verified">Verified</option>
-              </select>
 
               <button style={styles.button} type="submit">
                 Save Dose Rule
