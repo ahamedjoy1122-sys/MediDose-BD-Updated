@@ -107,13 +107,12 @@ function calculatePediInjectableDose(medicineId, weight, rules, isAdmin) {
     return { error: 'Please enter a valid weight in kg.' };
   }
 
-  // Match by the selected medicine's database ID, then choose a verified
-  // pediatric rule that actually uses weight. Age fields are deliberately ignored.
+  const supportedBases = ['mg/kg/day', 'mg/kg/dose', 'mL/kg/day', 'mL/kg/dose'];
   const matchingRules = (rules || []).filter((r) =>
     String(r.medicine_id) === String(medicineId) &&
     isPediatricDoseRule(r) &&
     (isAdmin || String(r.review_status || '').trim().toLowerCase() === 'verified') &&
-    ['mg/kg/dose', 'mg/kg/day'].includes(String(r.dose_basis || '').toLowerCase().replace(/\s/g, '')) &&
+    supportedBases.includes(String(r.dose_basis || '').toLowerCase().replace(/\s/g, '')) &&
     r.dose_value !== null && r.dose_value !== '' &&
     Number.isFinite(Number(r.dose_value)) && Number(r.dose_value) > 0
   );
@@ -123,28 +122,32 @@ function calculatePediInjectableDose(medicineId, weight, rules, isAdmin) {
     if (!sameMedicine.length) return { error: 'This medicine has no Dose Rule linked to its Medicine ID. Re-verify the medicine record to create/link its weight-based rule.' };
     if (!sameMedicine.some(isPediatricDoseRule)) return { error: 'Dose Rule found, but its Dose Category is not Pediatric. Set Dose Category to Pediatric and Verify again.' };
     if (!sameMedicine.some((r) => String(r.review_status || '').trim().toLowerCase() === 'verified')) return { error: 'Pediatric Dose Rule found, but it is not Verified. Verify and Publish it first.' };
-    return { error: 'Verified Pediatric rule found, but Dose Basis must be mg/kg/dose or mg/kg/day and Dose Value must be a positive number.' };
+    return { error: 'Verified Pediatric rule found, but Dose Basis must be one of the four supported weight-based bases and Dose Value must be positive.' };
   }
 
   const dose = Number(rule.dose_value);
   const frequency = rule.frequency_per_day === null || rule.frequency_per_day === '' ? null : Number(rule.frequency_per_day);
   const basis = String(rule.dose_basis || '').toLowerCase().replace(/\s/g, '');
+  const perDay = basis.endsWith('/day');
   if (!Number.isFinite(dose) || dose <= 0) return { error: 'Dose calculation data not available for this medicine yet.' };
-  if (['mg/kg/day', 'mg/day'].includes(basis) && (!Number.isFinite(frequency) || frequency <= 0)) {
-    return { error: 'Frequency data is required for this dose basis.' };
+  if (perDay && (!Number.isFinite(frequency) || frequency <= 0)) {
+    return { error: 'Frequency per day is required for /day dose basis.' };
   }
-  let mg;
+
+  const concentration = Number(rule.concentration_mg_per_ml);
+  let mg = null;
+  let volume = null;
   if (basis === 'mg/kg/dose') mg = dose * kg;
   else if (basis === 'mg/kg/day') mg = (dose * kg) / frequency;
-  else if (basis === 'mg/dose') mg = dose;
-  else if (basis === 'mg/day') mg = dose / frequency;
+  else if (basis === 'mL/kg/dose') volume = dose * kg;
+  else if (basis === 'mL/kg/day') volume = (dose * kg) / frequency;
   else return { error: 'Unsupported dose basis.' };
 
-  if (rule.max_single_mg != null && mg > Number(rule.max_single_mg)) return { error: 'Dose exceeds maximum single dose.' };
-  if (rule.max_daily_mg != null && frequency != null && mg * frequency > Number(rule.max_daily_mg)) return { error: 'Dose exceeds maximum daily dose.' };
-  const concentration = Number(rule.concentration_mg_per_ml);
-  const volume = Number.isFinite(concentration) && concentration > 0 ? mg / concentration : null;
-  return { mg, volume, rule };
+  if (mg !== null && Number.isFinite(concentration) && concentration > 0) volume = mg / concentration;
+  if (mg === null && volume !== null && Number.isFinite(concentration) && concentration > 0) mg = volume * concentration;
+  if (mg !== null && rule.max_single_mg != null && mg > Number(rule.max_single_mg)) return { error: 'Dose exceeds maximum single dose.' };
+  if (mg !== null && rule.max_daily_mg != null && frequency != null && mg * frequency > Number(rule.max_daily_mg)) return { error: 'Dose exceeds maximum daily dose.' };
+  return { mg, volume, amount: basis.startsWith('mL/') ? volume : mg, amountUnit: basis.startsWith('mL/') ? 'mL' : 'mg', rule };
 }
 function App() {
   const [medicines, setMedicines] = useState([]);
@@ -590,7 +593,7 @@ const importPediatricData = async () => {
       !payload.dose_category ||
       !Number.isFinite(payload.dose_value) ||
       payload.dose_value <= 0 ||
-      (['mg/kg/day', 'mg/day'].includes(String(payload.dose_basis).toLowerCase()) &&
+      (['mg/kg/day', 'mL/kg/day'].includes(String(payload.dose_basis).toLowerCase()) &&
         (!Number.isFinite(payload.frequency_per_day) || payload.frequency_per_day <= 0))
     ) {
       setMessage('Please check the required dose rule fields.');
@@ -732,7 +735,7 @@ const importPediatricData = async () => {
     if (dose === null) return;
     const doseValue = ask('Numeric Dose Value (optional, for calculation):', current.dose_value ?? '');
     if (doseValue === null) return;
-    const doseBasis = ask('Dose Basis (optional: mg/kg/dose, mg/kg/day, mg/dose, mg/day):', current.dose_basis || 'mg/kg/dose');
+    const doseBasis = ask('Dose Basis (mg/kg/day, mg/kg/dose, mL/kg/day, mL/kg/dose):', current.dose_basis || 'mg/kg/dose');
     if (doseBasis === null) return;
     const frequency = ask('Frequency per day (optional, e.g. OD=1, BD=2, TDS=3):', current.frequency_per_day ?? '');
     if (frequency === null) return;
@@ -765,15 +768,15 @@ const importPediatricData = async () => {
       indication: indication.trim(),
       duration: duration.trim(),
     };
-    const validBases = ['mg/kg/dose', 'mg/kg/day', 'mg/dose', 'mg/day'];
+    const validBases = ['mg/kg/day', 'mg/kg/dose', 'mL/kg/day', 'mL/kg/dose'];
     const hasDose = calculator.dose_value !== null;
     if (hasDose && (!Number.isFinite(calculator.dose_value) || calculator.dose_value <= 0 || !validBases.includes(calculator.dose_basis))) {
       alert('If Numeric Dose Value is entered, enter a valid positive dose and valid Dose Basis.');
       return;
     }
-    if (hasDose && ['mg/kg/day', 'mg/day'].includes(calculator.dose_basis) &&
+    if (hasDose && ['mg/kg/day', 'mL/kg/day'].includes(calculator.dose_basis) &&
         (!Number.isFinite(calculator.frequency_per_day) || calculator.frequency_per_day <= 0)) {
-      alert('Frequency per day is required only for mg/kg/day or mg/day dose basis.');
+      alert('Frequency per day is required only for mg/kg/day or mL/kg/day dose basis.');
       return;
     }
     if (calculator.frequency_per_day !== null &&
@@ -833,16 +836,16 @@ const importPediatricData = async () => {
     }
 
     const hasDose = calculator.dose_value !== null && calculator.dose_value !== undefined && String(calculator.dose_value).trim() !== '';
-    const validBases = ['mg/kg/dose', 'mg/kg/day', 'mg/dose', 'mg/day'];
+    const validBases = ['mg/kg/day', 'mg/kg/dose', 'mL/kg/day', 'mL/kg/dose'];
     if (hasDose) {
       const dose = Number(calculator.dose_value);
       if (!Number.isFinite(dose) || dose <= 0 || !validBases.includes(calculator.dose_basis)) {
         alert('Numeric Dose Value or Dose Basis is invalid. Leave Numeric Dose Value blank if no calculator dose is available.');
         return;
       }
-      if (['mg/kg/day', 'mg/day'].includes(calculator.dose_basis) &&
+      if (['mg/kg/day', 'mL/kg/day'].includes(calculator.dose_basis) &&
           (!Number.isFinite(Number(calculator.frequency_per_day)) || Number(calculator.frequency_per_day) <= 0)) {
-        alert('Frequency per day is required for mg/kg/day or mg/day.');
+        alert('Frequency per day is required for mg/kg/day or mL/kg/day.');
         return;
       }
     }
@@ -1030,21 +1033,23 @@ const importPediatricData = async () => {
     const dose = rule.dose_value === null || rule.dose_value === '' ? NaN : Number(rule.dose_value);
     const frequency = rule.frequency_per_day === null || rule.frequency_per_day === '' ? null : Number(rule.frequency_per_day);
     const basis = (rule.dose_basis || '').toLowerCase().replace(/\s/g, '');
-    if (!Number.isFinite(dose) || dose <= 0) return { error: 'Dose calculation data not available for this medicine yet.' };
-    if (['mg/kg/day', 'mg/day'].includes(basis) && (!Number.isFinite(frequency) || frequency <= 0)) {
+    const supportedBases = ['mg/kg/day', 'mg/kg/dose', 'mL/kg/day', 'mL/kg/dose'];
+    if (!Number.isFinite(dose) || dose <= 0 || !supportedBases.includes(basis)) return { error: 'Dose calculation data not available for this medicine yet.' };
+    if (basis.endsWith('/day') && (!Number.isFinite(frequency) || frequency <= 0)) {
       return { error: 'Frequency data is required for this dose basis.' };
     }
-    let mg;
+    let mg = null;
+    let volume = null;
     if (basis === 'mg/kg/dose') mg = dose * kg;
     else if (basis === 'mg/kg/day') mg = (dose * kg) / frequency;
-    else if (basis === 'mg/dose') mg = dose;
-    else if (basis === 'mg/day') mg = dose / frequency;
-    else return { error: 'Unsupported dose basis. Manual clinical verification required.' };
-    if (rule.max_single_mg != null && mg > Number(rule.max_single_mg)) return { error: 'Calculated dose exceeds maximum single dose. Do not use this result.' };
-    if (rule.max_daily_mg != null && frequency != null && mg * frequency > Number(rule.max_daily_mg)) return { error: 'Calculated dose exceeds maximum daily dose. Do not use this result.' };
+    else if (basis === 'mL/kg/dose') volume = dose * kg;
+    else if (basis === 'mL/kg/day') volume = (dose * kg) / frequency;
     const concentration = Number(rule.concentration_mg_per_ml);
-    const volume = Number.isFinite(concentration) && concentration > 0 ? mg / concentration : null;
-    return { mg, volume };
+    if (mg !== null && Number.isFinite(concentration) && concentration > 0) volume = mg / concentration;
+    if (mg === null && volume !== null && Number.isFinite(concentration) && concentration > 0) mg = volume * concentration;
+    if (mg !== null && rule.max_single_mg != null && mg > Number(rule.max_single_mg)) return { error: 'Calculated dose exceeds maximum single dose. Do not use this result.' };
+    if (mg !== null && rule.max_daily_mg != null && frequency != null && mg * frequency > Number(rule.max_daily_mg)) return { error: 'Calculated dose exceeds maximum daily dose. Do not use this result.' };
+    return { mg, volume, amount: basis.startsWith('mL/') ? volume : mg, amountUnit: basis.startsWith('mL/') ? 'mL' : 'mg' };
   }
 
   const filteredMedicines = medicines.filter((m) => {
@@ -1163,9 +1168,9 @@ const importPediatricData = async () => {
                     </p>
                     <p>
                       Amount:{' '}
-                      <strong>{pediResult.mg.toFixed(2)} mg per dose</strong>
+                      <strong>{pediResult.amount.toFixed(2)} {pediResult.amountUnit} per dose</strong>
                     </p>
-                    {pediResult.volume !== null && (
+                    {pediResult.amountUnit === 'mg' && pediResult.volume !== null && (
                       <p>
                         Volume:{' '}
                         <strong>
@@ -1363,11 +1368,11 @@ const importPediatricData = async () => {
                   {result.error && (
                     <p style={{ color: 'red' }}>{result.error}</p>
                   )}
-                  {result.mg !== undefined && (
+                  {result.amount !== undefined && (
                     <p>
                       Calculated amount:{' '}
-                      <strong>{result.mg.toFixed(2)} mg per dose</strong>
-                      {result.volume !== null &&
+                      <strong>{result.amount.toFixed(2)} {result.amountUnit} per dose</strong>
+                      {result.amountUnit === 'mg' && result.volume !== null &&
                         ` (${result.volume.toFixed(2)} mL per dose)`}
                     </p>
                   )}
@@ -1738,10 +1743,10 @@ const importPediatricData = async () => {
                   setRuleForm({ ...ruleForm, dose_basis: e.target.value })
                 }
               >
-                <option value="mg/kg/dose">mg/kg/dose</option>
                 <option value="mg/kg/day">mg/kg/day</option>
-                <option value="mg/dose">mg/dose</option>
-                <option value="mg/day">mg/day</option>
+                <option value="mg/kg/dose">mg/kg/dose</option>
+                <option value="mL/kg/day">mL/kg/day</option>
+                <option value="mL/kg/dose">mL/kg/dose</option>
               </select>
 
               <input
