@@ -91,22 +91,44 @@ const styles = {
   },
 };
 
+function normalizeDoseCategory(value) {
+  return String(value || '').trim().toLowerCase().replace(/\s+/g, '').replace(/-/g, '');
+}
+
+function isPediatricDoseRule(rule) {
+  const category = normalizeDoseCategory(rule.dose_category);
+  return ['pediatric', 'pediatrics', 'paediatric', 'paediatrics', 'pedi', 'child', 'children'].includes(category);
+}
+
 function calculatePediInjectableDose(medicineId, weight, rules, isAdmin) {
   const kg = Number(weight);
   if (!medicineId) return { error: 'Please select a medicine.' };
   if (weight === '' || !Number.isFinite(kg) || kg <= 0) {
     return { error: 'Please enter a valid weight in kg.' };
   }
-  const rule = rules.find((r) =>
-    String(r.medicine_id) === String(medicineId) &&
-    (r.dose_category || '').trim().toLowerCase() === 'pediatric' &&
-    (isAdmin || r.review_status === 'verified')
-  );
-  if (!rule) return { error: 'No verified weight-based dose rule available for this medicine.' };
 
-  const dose = rule.dose_value === null || rule.dose_value === '' ? NaN : Number(rule.dose_value);
+  // Match by the selected medicine's database ID, then choose a verified
+  // pediatric rule that actually uses weight. Age fields are deliberately ignored.
+  const matchingRules = (rules || []).filter((r) =>
+    String(r.medicine_id) === String(medicineId) &&
+    isPediatricDoseRule(r) &&
+    (isAdmin || String(r.review_status || '').trim().toLowerCase() === 'verified') &&
+    ['mg/kg/dose', 'mg/kg/day'].includes(String(r.dose_basis || '').toLowerCase().replace(/\s/g, '')) &&
+    r.dose_value !== null && r.dose_value !== '' &&
+    Number.isFinite(Number(r.dose_value)) && Number(r.dose_value) > 0
+  );
+  const rule = matchingRules[0];
+  if (!rule) {
+    const sameMedicine = (rules || []).filter((r) => String(r.medicine_id) === String(medicineId));
+    if (!sameMedicine.length) return { error: 'This medicine has no Dose Rule linked to its Medicine ID. Re-verify the medicine record to create/link its weight-based rule.' };
+    if (!sameMedicine.some(isPediatricDoseRule)) return { error: 'Dose Rule found, but its Dose Category is not Pediatric. Set Dose Category to Pediatric and Verify again.' };
+    if (!sameMedicine.some((r) => String(r.review_status || '').trim().toLowerCase() === 'verified')) return { error: 'Pediatric Dose Rule found, but it is not Verified. Verify and Publish it first.' };
+    return { error: 'Verified Pediatric rule found, but Dose Basis must be mg/kg/dose or mg/kg/day and Dose Value must be a positive number.' };
+  }
+
+  const dose = Number(rule.dose_value);
   const frequency = rule.frequency_per_day === null || rule.frequency_per_day === '' ? null : Number(rule.frequency_per_day);
-  const basis = (rule.dose_basis || '').toLowerCase().replace(/\s/g, '');
+  const basis = String(rule.dose_basis || '').toLowerCase().replace(/\s/g, '');
   if (!Number.isFinite(dose) || dose <= 0) return { error: 'Dose calculation data not available for this medicine yet.' };
   if (['mg/kg/day', 'mg/day'].includes(basis) && (!Number.isFinite(frequency) || frequency <= 0)) {
     return { error: 'Frequency data is required for this dose basis.' };
@@ -1037,8 +1059,8 @@ const importPediatricData = async () => {
       String(protocol.details?.calculator?.medicine_id || '') === String(item.id)
     ) || rules.some((rule) =>
       String(rule.medicine_id) === String(item.id) &&
-      (rule.dose_category || '').toLowerCase() === 'pediatric' &&
-      rule.review_status === 'verified'
+      isPediatricDoseRule(rule) &&
+      String(rule.review_status || '').trim().toLowerCase() === 'verified'
     )
   );
   const pediCategoryMedicines = pediatricMedicines.filter((item) => {
