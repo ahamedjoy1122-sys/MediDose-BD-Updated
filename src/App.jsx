@@ -1081,10 +1081,27 @@ const importPediatricData = async () => {
 
   return (
     <div style={styles.app}>
-      <header style={styles.header}>
-        <h1>💊 MediDose BD</h1>
-        <p>Medicine & Dose Reference</p>
-      </header>
+     <header style={{
+  ...styles.header,
+  background: '#ffffff',
+  color: '#183047',
+  padding: '12px 20px',
+  display: 'flex',
+  justifyContent: 'center',
+  alignItems: 'center',
+  borderBottom: '1px solid #e2e8f0'
+}}>
+  <img
+    src="/medidose-logo.webp"
+    alt="MediDose BD"
+    style={{
+      width: '100%',
+      maxWidth: '340px',
+      height: 'auto',
+      objectFit: 'contain'
+    }}
+  />
+</header>
 
       <main style={styles.main}>
         {activePage === 'pedi-dose' && (
